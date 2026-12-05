@@ -25,6 +25,7 @@
   const header = make("header", "site-header");
   const inner = make("div", "site-header-inner");
   const nav = make("nav", "site-nav");
+  nav.append(makeLink("学習", "index.html"), makeLink("問題", "quests.html"));
   inner.append(makeLink("プログラミング", "index.html", "site-title"), nav);
   header.appendChild(inner);
 
