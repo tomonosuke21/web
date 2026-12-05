@@ -26,13 +26,13 @@ const STAGE_KIND_LABELS = {
 const MAX_RANK = 100;
 const POINTS_PER_RANK = 100;
 
-// 累計ポイントからランク(1〜100)を計算する
+// ランク
 function calcRank(points) {
   const safePts = Math.max(0, Number(points) || 0);
   return Math.min(MAX_RANK, Math.floor(safePts / POINTS_PER_RANK) + 1);
 }
 
-// 次のランクまでに必要な残りポイントを計算する(Lv.100なら0)
+// 次のランクまでに必要なポイント
 function calcNextRankRemaining(points) {
   const safePts = Math.max(0, Number(points) || 0);
   const rank = calcRank(safePts);
