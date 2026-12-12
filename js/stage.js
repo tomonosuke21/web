@@ -489,7 +489,7 @@ function renderProblem(content, language) {
 
     const g = await gradeCodeWithRules(runner, editor.value, tests, requirements, (done, total) => {
       modalStatus.textContent = "ジャッジ中 (" + done + "/" + total + ")";
-    });
+    }, language);
 
     resTbody.textContent = "";
     for (const rr of g.ruleResults) {

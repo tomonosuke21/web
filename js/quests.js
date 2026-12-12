@@ -1,6 +1,7 @@
 const gridEl = document.getElementById("quest-grid");
 const statusEl = document.getElementById("grid-status");
 const keywordInput = document.getElementById("filter-keyword");
+const languageSelect = document.getElementById("filter-language");
 const difficultySelect = document.getElementById("filter-difficulty");
 
 // 公開済みのクエストを、20件ずつ取る
@@ -14,6 +15,11 @@ function fetchQuestPage(from, to) {
   if (kw) {
     const safeKw = kw.replace(/[,()]/g, " ");
     query = query.or("title.ilike.%" + safeKw + "%,description.ilike.%" + safeKw + "%");
+  }
+
+  const lang = languageSelect ? languageSelect.value : "";
+  if (lang) {
+    query = query.eq("language", lang);
   }
 
   const diff = difficultySelect ? difficultySelect.value : "";
@@ -58,6 +64,9 @@ if (keywordInput) {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => gridController.reset(), 250);
   });
+}
+if (languageSelect) {
+  languageSelect.addEventListener("change", () => gridController.reset());
 }
 if (difficultySelect) {
   difficultySelect.addEventListener("change", () => gridController.reset());

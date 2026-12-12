@@ -15,6 +15,7 @@ const DIFFICULTY_LABELS = {
 
 const LANGUAGE_LABELS = {
   python: "Python",
+  javascript: "JavaScript",
 };
 
 const STAGE_KIND_LABELS = {

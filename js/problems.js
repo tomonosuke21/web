@@ -1,6 +1,7 @@
 const gridEl = document.getElementById("problem-grid");
 const statusEl = document.getElementById("grid-status");
 const keywordInput = document.getElementById("filter-keyword");
+const languageSelect = document.getElementById("filter-language");
 const difficultySelect = document.getElementById("filter-difficulty");
 const unsolvedCheck = document.getElementById("filter-unsolved");
 
@@ -28,6 +29,11 @@ function fetchProblemPage(from, to) {
   const kw = keywordInput ? keywordInput.value.trim() : "";
   if (kw) {
     query = query.ilike("title", "%" + kw + "%");
+  }
+
+  const lang = languageSelect ? languageSelect.value : "";
+  if (lang) {
+    query = query.eq("quests.language", lang);
   }
 
   const diff = difficultySelect ? difficultySelect.value : "";
@@ -123,6 +129,9 @@ if (keywordInput) {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(resetAndReload, 250);
   });
+}
+if (languageSelect) {
+  languageSelect.addEventListener("change", resetAndReload);
 }
 if (difficultySelect) {
   difficultySelect.addEventListener("change", resetAndReload);

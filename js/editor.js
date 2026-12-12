@@ -29,6 +29,24 @@ let selectedQuest = null;
 let currentStages = [];
 let fields = {};
 let authorRunner = null;
+let authorRunnerLang = null;
+
+function getAuthorRunner(lang) {
+  const targetLang = lang || "python";
+  if (!authorRunner || authorRunnerLang !== targetLang) {
+    authorRunner = createRunner(targetLang);
+    authorRunnerLang = targetLang;
+  }
+  return authorRunner;
+}
+
+function getSelectedLanguage() {
+  return (selectedQuest && selectedQuest.language) || "python";
+}
+
+function getLanguageLabel(lang) {
+  return LANGUAGE_LABELS[lang] || lang || "Python";
+}
 
 function makeButton(label, onClick) {
   const button = el("button", label);
@@ -89,7 +107,7 @@ qCreate.addEventListener("click", async () => {
       difficulty: Number(qDifficulty.value),
       minutes: Number(qMinutes.value),
     })
-    .select("id, title, status")
+    .select("id, title, status, language")
     .single();
   qCreate.disabled = false;
 
@@ -110,7 +128,7 @@ qCreate.addEventListener("click", async () => {
 async function loadMyQuests() {
   const { data, error } = await db
     .from("quests")
-    .select("id, title, status")
+    .select("id, title, status, language")
     .eq("author_id", currentUser.id)
     .order("id", { ascending: false });
 
@@ -387,7 +405,11 @@ function buildFields(kind) {
     const solutionEditor = el("textarea");
     solutionEditor.className = "ide-code-input";
     solutionEditor.spellcheck = false;
-    solutionEditor.value = "# 正解例のPythonコードを入力\n";
+    const questLang = getSelectedLanguage();
+    const langName = getLanguageLabel(questLang);
+    solutionEditor.value = questLang === "javascript"
+      ? "// 正解例のJavaScriptコードを入力 (出力: console.log / 入力: readline())\n"
+      : "# 正解例のPythonコードを入力\n";
     fields.solution = solutionEditor;
 
     attachLineNumbers(solutionEditor, gutter);
@@ -416,7 +438,10 @@ function buildFields(kind) {
     thNo.style.width = "46px";
     const thStatus = el("th", "検証状態");
     thStatus.style.width = "96px";
-    headTr.append(thNo, el("th", "入力 (input() で読み込む値 / なければ空)"), thStatus);
+    const inputHint = questLang === "javascript"
+      ? "入力 (readline() で読み込む値 / なければ空)"
+      : "入力 (input() で読み込む値 / なければ空)";
+    headTr.append(thNo, el("th", inputHint), thStatus);
     thead.appendChild(headTr);
 
     const tbody = el("tbody");
@@ -486,10 +511,10 @@ function buildFields(kind) {
       floatingConsole.hidden = false;
       consoleOutput.textContent = "実行中…";
       try {
-        if (!authorRunner) authorRunner = createRunner("python");
-        await authorRunner.whenReady();
+        const runner = getAuthorRunner(getSelectedLanguage());
+        await runner.whenReady();
         const firstIn = fields.testRows.length > 0 ? fields.testRows[0].input.value : "";
-        const r = await authorRunner.run(solutionEditor.value, firstIn);
+        const r = await runner.run(solutionEditor.value, firstIn);
         let out = r.lines.join("\n");
         if (r.timedOut) out += "\n時間切れです";
         consoleOutput.textContent = out || "(出力なし)";
@@ -506,10 +531,10 @@ function buildFields(kind) {
       runBtn.disabled = true;
       analysisStatus.textContent = "全テストケースを実行・検証中…";
       try {
-        if (!authorRunner) authorRunner = createRunner("python");
-        await authorRunner.whenReady();
+        const runner = getAuthorRunner(getSelectedLanguage());
+        await runner.whenReady();
         for (const t of fields.testRows) {
-          const r = await authorRunner.run(solutionEditor.value, t.input.value);
+          const r = await runner.run(solutionEditor.value, t.input.value);
           if (r.hasError || r.timedOut) {
             t.output = null;
             t.stateBadge.textContent = "エラー";
@@ -531,16 +556,22 @@ function buildFields(kind) {
     verifyAllBtn.addEventListener("click", verifyAllCases);
 
     // 初期コード欄
-    fields.starter = makeTextarea(4, "# 学習者のエディタに最初から表示しておくコード（任意）");
+    fields.starter = makeTextarea(
+      4,
+      questLang === "javascript"
+        ? "// 学習者のエディタに最初から表示しておくコード（任意）"
+        : "# 学習者のエディタに最初から表示しておくコード（任意）"
+    );
 
     // 構文・内容の必須条件抽出
     const analyzeButton = makeButton("正解例を解析して必須条件候補を抽出", async () => {
       analyzeButton.disabled = true;
       analysisStatus.textContent = "コードを解析中…";
       try {
-        if (!authorRunner) authorRunner = createRunner("python");
-        await authorRunner.whenReady();
-        const candidates = await analyzePython(authorRunner, solutionEditor.value);
+        const lang = getSelectedLanguage();
+        const runner = getAuthorRunner(lang);
+        await runner.whenReady();
+        const candidates = await analyzeCodeByLanguage(runner, solutionEditor.value, lang);
         fields.candidates = candidates;
         fields.requirements = [];
         renderCriteria(criteriaBox, candidates);
@@ -611,7 +642,10 @@ function buildFields(kind) {
       title.style.width = "100%";
       const text = makeTextarea(3);
 
-      const codeArea = makeTextarea(5, "# コード例（任意）");
+      const codeArea = makeTextarea(
+        5,
+        getSelectedLanguage() === "javascript" ? "// コード例（任意）" : "# コード例（任意）"
+      );
       codeArea.style.fontFamily = "var(--font-mono)";
 
       const row = el("section");
@@ -712,15 +746,16 @@ async function buildContent(kind) {
   }
 
   // 練習問題：未検証のテストケースがあれば保存時に自動で実行して期待値を確定する
-  if (!fields.solution.value.trim()) throw new Error("正解例のPythonコードを入力してください");
+  const lang = getSelectedLanguage();
+  if (!fields.solution.value.trim()) throw new Error("正解例の" + getLanguageLabel(lang) + "コードを入力してください");
   if (fields.testRows.length === 0) throw new Error("テストケースを1つ以上追加してください");
 
   if (fields.testRows.some((t) => t.output === null)) {
-    if (!authorRunner) authorRunner = createRunner("python");
-    await authorRunner.whenReady();
+    const runner = getAuthorRunner(lang);
+    await runner.whenReady();
     for (const t of fields.testRows) {
       if (t.output === null) {
-        const r = await authorRunner.run(fields.solution.value, t.input.value);
+        const r = await runner.run(fields.solution.value, t.input.value);
         if (r.hasError || r.timedOut) {
           throw new Error("正解例の実行エラー: " + (r.lines.join("\n") || "時間切れ"));
         }

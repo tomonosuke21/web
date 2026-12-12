@@ -1,5 +1,5 @@
 // 言語ごとの、実行用Workerのファイル
-const WORKER_FILES = { python: "js/worker.js" };
+const WORKER_FILES = { python: "js/worker.js", javascript: "js/js-worker.js" };
 
 const TIME_LIMIT_MS = 5000; // 1回の実行の制限時間
 const MAX_LINES = 1000;     // 受け取る出力の行数の上限
@@ -146,7 +146,89 @@ print(json.dumps([{'type': a, 'name': b} for a,b in sorted(items)]))`;
   catch { throw new Error('構文解析の結果を読み取れませんでした'); }
 }
 
-async function gradeCodeWithRules(runner, code, tests, requirements, onProgress) {
+// JavaScriptコードの構造を解析する
+async function analyzeJavaScript(code) {
+  // 構文エラー確認
+  try {
+    const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+    new AsyncFunction("console", "readline", "prompt", "input", "readAll", code);
+  } catch (e) {
+    throw new Error("構文エラー: " + e.message);
+  }
+
+  // コメントと文字列リテラルを除去してトークンを抽出
+  const stripped = String(code)
+    .replace(/\/\*[\s\S]*?\*\//g, " ")
+    .replace(/\/\/.*$/gm, " ")
+    .replace(/`(?:\\[\s\S]|[^\\`])*`/g, ' "" ')
+    .replace(/"(?:\\.|[^\\"])*"/g, ' "" ')
+    .replace(/'(?:\\.|[^\\'])*'/g, " '' ");
+
+  const items = new Map();
+  const add = (type, name) => items.set(type + ":" + name, { type, name });
+
+  const syntaxPatterns = [
+    ["For", /\bfor\s*\(/],
+    ["While", /\bwhile\s*\(/],
+    ["If", /\bif\s*\(/],
+    ["FunctionDef", /\bfunction\b|=>/],
+    ["ClassDef", /\bclass\b/],
+    ["Try", /\btry\s*\{/],
+    ["Switch", /\bswitch\s*\(/],
+    ["Return", /\breturn\b/],
+    ["Break", /\bbreak\b/],
+    ["Continue", /\bcontinue\b/],
+  ];
+  for (const [name, re] of syntaxPatterns) {
+    if (re.test(stripped)) add("syntax", name);
+  }
+
+  // 関数・メソッド呼び出し
+  const callRe = /(?:\b([A-Za-z_$][\w$]*)\s*\(|\.([A-Za-z_$][\w$]*)\s*\()/g;
+  const skipCalls = new Set(["if", "for", "while", "switch", "catch", "function", "return", "typeof", "await"]);
+  let m;
+  while ((m = callRe.exec(stripped)) !== null) {
+    const fnName = m[1] || m[2];
+    if (fnName && !skipCalls.has(fnName)) {
+      add("call", fnName);
+    }
+  }
+
+  // 変数宣言 (let / const / var)
+  const varRe = /\b(?:let|const|var)\s+([A-Za-z_$][\w$]*)/g;
+  while ((m = varRe.exec(stripped)) !== null) {
+    add("variable", m[1]);
+  }
+
+  // 演算子
+  const opPatterns = [
+    ["Add", /(^|[^+])\+([^+=]|$)/],
+    ["Sub", /(^|[^-])-(?![-=])/],
+    ["Mult", /(^|[^*])\*(?![*=])/],
+    ["Div", /(^|[^/])\/(?![/=])/],
+    ["Mod", /%/],
+    ["Eq", /===|==/],
+    ["NotEq", /!==|!=/],
+    ["Lt", /<=|</],
+    ["Gt", />=|>/],
+    ["And", /&&/],
+    ["Or", /\|\|/],
+  ];
+  for (const [name, re] of opPatterns) {
+    if (re.test(stripped)) add("operator", name);
+  }
+
+  return [...items.values()].sort((a, b) => (a.type + ":" + a.name).localeCompare(b.type + ":" + b.name));
+}
+
+async function analyzeCodeByLanguage(runner, code, language = "python") {
+  if (language === "javascript") {
+    return analyzeJavaScript(code);
+  }
+  return analyzePython(runner, code);
+}
+
+async function gradeCodeWithRules(runner, code, tests, requirements, onProgress, language = "python") {
   const base = await gradeCode(runner, code, tests, onProgress);
   const messages = [...base.messages];
   const ruleResults = [];
@@ -154,7 +236,7 @@ async function gradeCodeWithRules(runner, code, tests, requirements, onProgress)
 
   if (requirements && requirements.length) {
     try {
-      const found = await analyzePython(runner, code);
+      const found = await analyzeCodeByLanguage(runner, code, language);
       const keys = new Set(found.map(x => x.type + ':' + x.name));
       for (const req of requirements) {
         const ok = keys.has(req.type + ':' + req.name);
@@ -173,7 +255,8 @@ async function gradeCodeWithRules(runner, code, tests, requirements, onProgress)
     } catch (e) {
       rulesPassed = false;
       ruleResults.push({ label: "構文解析", passed: false });
-      messages.push('構文・内容:Pythonの構文を解析できませんでした\n' + e.message);
+      const langLabel = LANGUAGE_LABELS[language] || language;
+      messages.push('構文・内容:' + langLabel + 'の構文を解析できませんでした\n' + e.message);
     }
   }
   return {
