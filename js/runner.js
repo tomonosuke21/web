@@ -146,9 +146,8 @@ print(json.dumps([{'type': a, 'name': b} for a,b in sorted(items)]))`;
   catch { throw new Error('構文解析の結果を読み取れませんでした'); }
 }
 
-// JavaScriptコードの構造を解析する
+// JavaScriptコードの構文・関数呼び出し・変数・演算子を自動解析する
 async function analyzeJavaScript(code) {
-  // 構文エラー確認
   try {
     const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
     new AsyncFunction("console", "readline", "prompt", "input", "readAll", code);
@@ -156,7 +155,6 @@ async function analyzeJavaScript(code) {
     throw new Error("構文エラー: " + e.message);
   }
 
-  // コメントと文字列リテラルを除去してトークンを抽出
   const stripped = String(code)
     .replace(/\/\*[\s\S]*?\*\//g, " ")
     .replace(/\/\/.*$/gm, " ")
@@ -169,23 +167,31 @@ async function analyzeJavaScript(code) {
 
   const syntaxPatterns = [
     ["For", /\bfor\s*\(/],
+    ["ForOf", /\bfor\s*\(\s*(?:const|let|var)\s+[^;]+\s+of\b/],
+    ["ForIn", /\bfor\s*\(\s*(?:const|let|var)\s+[^;]+\s+in\b/],
     ["While", /\bwhile\s*\(/],
+    ["DoWhile", /\bdo\s*\{[\s\S]*?\}\s*while\s*\(/],
     ["If", /\bif\s*\(/],
+    ["Else", /\belse\b/],
+    ["Ternary", /\?[^:?
+]+:/],
     ["FunctionDef", /\bfunction\b|=>/],
+    ["ArrowFunction", /\([^)]*\)\s*=>|\b[A-Za-z_$][\w$]*\s*=>/],
     ["ClassDef", /\bclass\b/],
     ["Try", /\btry\s*\{/],
     ["Switch", /\bswitch\s*\(/],
     ["Return", /\breturn\b/],
     ["Break", /\bbreak\b/],
     ["Continue", /\bcontinue\b/],
+    ["Destructuring", /(?:const|let|var)\s*(?:\[[^\]]+\]|\{[^}]+\})\s*=/],
+    ["Spread", /\.\.\./],
   ];
   for (const [name, re] of syntaxPatterns) {
     if (re.test(stripped)) add("syntax", name);
   }
 
-  // 関数・メソッド呼び出し
   const callRe = /(?:\b([A-Za-z_$][\w$]*)\s*\(|\.([A-Za-z_$][\w$]*)\s*\()/g;
-  const skipCalls = new Set(["if", "for", "while", "switch", "catch", "function", "return", "typeof", "await"]);
+  const skipCalls = new Set(["if", "for", "while", "switch", "catch", "function", "return", "typeof", "await", "new"]);
   let m;
   while ((m = callRe.exec(stripped)) !== null) {
     const fnName = m[1] || m[2];
@@ -194,13 +200,11 @@ async function analyzeJavaScript(code) {
     }
   }
 
-  // 変数宣言 (let / const / var)
   const varRe = /\b(?:let|const|var)\s+([A-Za-z_$][\w$]*)/g;
   while ((m = varRe.exec(stripped)) !== null) {
     add("variable", m[1]);
   }
 
-  // 演算子
   const opPatterns = [
     ["Add", /(^|[^+])\+([^+=]|$)/],
     ["Sub", /(^|[^-])-(?![-=])/],

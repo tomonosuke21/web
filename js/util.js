@@ -40,3 +40,22 @@ function calcNextRankRemaining(points) {
   if (rank >= MAX_RANK) return 0;
   return rank * POINTS_PER_RANK - safePts;
 }
+
+// 言語モード管理（ヘッダーのボタン・サイドバー・フィルタと連動）
+const LANG_MODE_STORAGE_KEY = "learning_lang_mode";
+
+function getLanguageMode() {
+  try {
+    const saved = localStorage.getItem(LANG_MODE_STORAGE_KEY);
+    if (saved === "python" || saved === "javascript" || saved === "all") return saved;
+  } catch (_) {}
+  return "python";
+}
+
+function setLanguageMode(mode) {
+  const next = mode === "python" || mode === "javascript" || mode === "all" ? mode : "python";
+  try {
+    localStorage.setItem(LANG_MODE_STORAGE_KEY, next);
+  } catch (_) {}
+  document.dispatchEvent(new CustomEvent("language-mode-change", { detail: { mode: next } }));
+}

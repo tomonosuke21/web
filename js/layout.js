@@ -13,7 +13,21 @@
     return a;
   }
 
-  // 今のページに合わせて、サイドバーのどれを光らせるか決める
+  function readMode() {
+    try {
+      const saved = localStorage.getItem("learning_lang_mode");
+      if (saved === "python" || saved === "javascript" || saved === "all") return saved;
+    } catch (_) {}
+    return "python";
+  }
+
+  function writeMode(mode) {
+    try {
+      localStorage.setItem("learning_lang_mode", mode);
+    } catch (_) {}
+    document.dispatchEvent(new CustomEvent("language-mode-change", { detail: { mode } }));
+  }
+
   let active = document.body.dataset.page || "";
   if (active === "quest") active = "quests";
   if (active === "stage") {
@@ -21,11 +35,48 @@
     active = from === "problems" || from === "new" ? from : "quests";
   }
 
-  // ----- ヘッダー(左にタイトル、右にナビ) -----
+  // ----- ヘッダー(左にタイトル、右に言語モード切替ボタン) -----
   const header = make("header", "site-header");
   const inner = make("div", "site-header-inner");
-  const nav = make("nav", "site-nav");
-  inner.append(makeLink("プログラミング", "index.html", "site-title"), nav);
+  const titleLink = makeLink("プログラミング", "index.html", "site-title");
+
+  const modeSwitch = make("div", "lang-mode-switch");
+  modeSwitch.setAttribute("role", "group");
+  modeSwitch.setAttribute("aria-label", "学習言語モード切替");
+
+  const modeDefs = [
+    { id: "python", label: "Python" },
+    { id: "javascript", label: "JavaScript" },
+    { id: "all", label: "すべて" },
+  ];
+  const modeButtons = new Map();
+
+  function syncModeButtons(currentMode) {
+    for (const [id, btn] of modeButtons.entries()) {
+      btn.classList.toggle("active", id === currentMode);
+      btn.setAttribute("aria-pressed", String(id === currentMode));
+    }
+  }
+
+  for (const m of modeDefs) {
+    const btn = make("button", "lang-mode-btn", m.label);
+    btn.type = "button";
+    btn.dataset.langMode = m.id;
+    btn.addEventListener("click", () => {
+      writeMode(m.id);
+      syncModeButtons(m.id);
+    });
+    modeButtons.set(m.id, btn);
+    modeSwitch.appendChild(btn);
+  }
+  syncModeButtons(readMode());
+
+  document.addEventListener("language-mode-change", (e) => {
+    const nextMode = (e.detail && e.detail.mode) || readMode();
+    syncModeButtons(nextMode);
+  });
+
+  inner.append(titleLink, modeSwitch);
   header.appendChild(inner);
 
   // ----- サイドバー -----
@@ -40,13 +91,13 @@
   for (const item of menu) {
     const link = makeLink(item.label, item.href, item.key === active ? "active" : "");
     if (item.key === "editor") {
-      link.hidden = true; // 作者・管理者だけに見せる(下で切り替える)
+      link.hidden = true;
       createLink = link;
     }
     sideNav.appendChild(link);
   }
 
-  // ----- ログインとニックネーム(auth.js が、この id を探す) -----
+  // ----- ログインとニックネーム -----
   const account = make("div", "sidebar-account");
 
   const login = make("button", "", "GitHubでログイン");
@@ -79,7 +130,6 @@
   const sidebar = make("aside", "sidebar");
   sidebar.appendChild(sidebarInner);
 
-  // ----- ページの中身を、右側に移す(scriptは動かさない) -----
   const content = make("div", "app-content");
   for (const node of Array.from(document.body.childNodes)) {
     if (node.nodeName !== "SCRIPT") content.appendChild(node);
@@ -89,9 +139,8 @@
   shell.append(sidebar, content);
   document.body.prepend(header, shell);
 
-  // ログイン状態が分かったら、「問題を作る」を出すか決める
   document.addEventListener("auth-ready", () => {
     const role = currentProfile ? currentProfile.role : null;
-    createLink.hidden = !(role === "author" || role === "admin");
+    if (createLink) createLink.hidden = !(role === "author" || role === "admin");
   });
 })();

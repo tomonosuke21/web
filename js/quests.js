@@ -4,6 +4,15 @@ const keywordInput = document.getElementById("filter-keyword");
 const languageSelect = document.getElementById("filter-language");
 const difficultySelect = document.getElementById("filter-difficulty");
 
+function syncQuestLanguageFilter() {
+  const mode = typeof getLanguageMode === "function" ? getLanguageMode() : "";
+  if (languageSelect) {
+    languageSelect.value = mode === "all" ? "" : mode;
+  }
+}
+
+syncQuestLanguageFilter();
+
 // 公開済みのクエストを、20件ずつ取る
 function fetchQuestPage(from, to) {
   let query = db
@@ -66,8 +75,18 @@ if (keywordInput) {
   });
 }
 if (languageSelect) {
-  languageSelect.addEventListener("change", () => gridController.reset());
+  languageSelect.addEventListener("change", () => {
+    if (typeof setLanguageMode === "function") {
+      setLanguageMode(languageSelect.value || "all");
+    }
+    gridController.reset();
+  });
 }
 if (difficultySelect) {
   difficultySelect.addEventListener("change", () => gridController.reset());
 }
+
+document.addEventListener("language-mode-change", () => {
+  syncQuestLanguageFilter();
+  gridController.reset();
+});

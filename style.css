@@ -1346,3 +1346,63 @@ hr {
   color: #ffffff;
   border-radius: var(--radius-pill);
 }
+
+
+/* =========================================
+   ヘッダー言語モード切替 & 複数言語対応
+   ========================================= */
+.lang-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg-secondary);
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--separator);
+}
+
+.lang-mode-btn {
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 5px 14px;
+  border-radius: var(--radius-pill);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.lang-mode-btn:hover:not(:disabled) {
+  background: rgba(0, 113, 227, 0.08);
+  color: var(--text-primary);
+}
+
+.lang-mode-btn.active {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.ide-lang-select {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 0.8rem;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.12);
+  color: #f5f5f7;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.ide-lang-select option {
+  background: var(--editor-bg);
+  color: var(--editor-text);
+}
+
+.other-lang-panel {
+  background: var(--bg-secondary);
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-md);
+  padding: 16px 18px;
+  margin: 12px 0 16px;
+}
+
+.other-lang-panel h4 {
+  margin-top: 0;
+}
