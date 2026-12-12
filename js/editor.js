@@ -456,20 +456,270 @@ function buildFields(kind) {
 
     workspace.append(leftPane, rightPane);
 
-    const otherLangPanel = el("div");
-    const otherLangTitle = el("h4", "");
-    const otherSolutionEditor = makeTextarea(4, "");
-    const otherStarterEditor = makeTextarea(2, "");
-    fields.otherSolution = otherSolutionEditor;
-    fields.otherStarter = otherStarterEditor;
-    fields.starter = makeTextarea(3, "");
+    // 下部設定カード
+    const lowerConfigCard = el("div");
+    lowerConfigCard.className = "center-card editor-subconfig-card";
+
+    const analysisStatus = el("p", "正解例コードを入力し、「全ケース検証」でテストケースの動作確認ができます（出力例は表示されません）。");
+    analysisStatus.className = "section-caption";
+
     const dualLangCheck = el("input");
     dualLangCheck.type = "checkbox";
+    const dualLangLabel = el("label", "Python と JavaScript の両方で解ける問題にする");
+    dualLangLabel.className = "filter-check";
+    dualLangLabel.prepend(dualLangCheck);
     fields.dualLangCheck = dualLangCheck;
-    const criteriaBox = el("div");
-    const analysisStatus = el("p", "");
 
-    sFields.append(workspace);
+    const otherLangPanel = el("div");
+    otherLangPanel.className = "other-lang-panel";
+    otherLangPanel.hidden = true;
+
+    const otherLangTitle = el("h4", "もう一方の言語の正解例・初期コード");
+    const otherSolutionEditor = makeTextarea(6, "");
+    otherSolutionEditor.style.fontFamily = "var(--font-mono)";
+    fields.otherSolution = otherSolutionEditor;
+
+    const otherStarterEditor = makeTextarea(3, "");
+    otherStarterEditor.style.fontFamily = "var(--font-mono)";
+    fields.otherStarter = otherStarterEditor;
+
+    otherLangPanel.append(
+      otherLangTitle,
+      labeled("もう一方の言語の正解例コード", otherSolutionEditor),
+      labeled("もう一方の言語の初期コード（任意）", otherStarterEditor)
+    );
+
+    // 言語ごとのドラフト状態を保持（Python / JavaScript 切替時も入力を失わない）
+    const langDrafts = {
+      python: {
+        solution: "# 正解例のPythonコードを入力\n",
+        starter: "",
+        requirements: [],
+        candidates: [],
+      },
+      javascript: {
+        solution: "// 正解例のJavaScriptコードを入力 (出力: console.log / 入力: readline())\n",
+        starter: "",
+        requirements: [],
+        candidates: [],
+      },
+    };
+    fields.langDrafts = langDrafts;
+
+    fields.starter = makeTextarea(4, "");
+
+    const criteriaBox = el("div");
+
+    function applyLanguageUi(lang, savePrev = false, prevLang = null) {
+      if (savePrev && prevLang && langDrafts[prevLang]) {
+        langDrafts[prevLang].solution = solutionEditor.value;
+        langDrafts[prevLang].starter = fields.starter.value;
+        langDrafts[prevLang].requirements = [...fields.requirements];
+        langDrafts[prevLang].candidates = [...fields.candidates];
+      }
+
+      const draft = langDrafts[lang] || langDrafts.python;
+      solutionEditor.value = draft.solution;
+      fields.starter.value = draft.starter;
+      fields.requirements = [...draft.requirements];
+      fields.candidates = [...draft.candidates];
+
+      inputHeaderTh.textContent = lang === "javascript"
+        ? "入力 (readline() で読み込む値 / なければ空)"
+        : "入力 (input() で読み込む値 / なければ空)";
+      solutionEditor.placeholder = lang === "javascript"
+        ? "// 正解例のJavaScriptコードを入力"
+        : "# 正解例のPythonコードを入力";
+      fields.starter.placeholder = lang === "javascript"
+        ? "// 学習者のエディタに最初から表示しておくコード（任意）"
+        : "# 学習者のエディタに最初から表示しておくコード（任意）";
+
+      const otherLang = lang === "javascript" ? "python" : "javascript";
+      otherLangTitle.textContent = getLanguageLabel(otherLang) + " 側（両対応用）の設定";
+      otherSolutionEditor.placeholder = otherLang === "javascript"
+        ? "// JavaScript の正解例コード"
+        : "# Python の正解例コード";
+      otherStarterEditor.placeholder = otherLang === "javascript"
+        ? "// JavaScript の初期コード（任意）"
+        : "# Python の初期コード（任意）";
+
+      for (const t of fields.testRows) {
+        t.output = null;
+        t.stateBadge.textContent = "未検証";
+        t.stateBadge.className = "tc-state-badge pending";
+      }
+
+      const all = [...fields.candidates, ...fields.requirements].filter(
+        (x, i, a) => a.findIndex((y) => y.type === x.type && y.name === x.name) === i
+      );
+      renderCriteria(criteriaBox, all);
+    }
+
+    let currentEditorLang = defaultLang;
+    applyLanguageUi(currentEditorLang, false, null);
+
+    langSelect.addEventListener("change", () => {
+      const prev = currentEditorLang;
+      currentEditorLang = langSelect.value;
+      applyLanguageUi(currentEditorLang, true, prev);
+    });
+
+    dualLangCheck.addEventListener("change", () => {
+      otherLangPanel.hidden = !dualLangCheck.checked;
+    });
+
+    const addTestRow = () => {
+      const idx = fields.testRows.length;
+      const tr = el("tr");
+      const tdNo = el("td", String(idx + 1));
+
+      const tdIn = el("td");
+      const inputArea = el("textarea");
+      inputArea.rows = 2;
+      inputArea.style.width = "100%";
+      inputArea.placeholder = "例: 3\n5";
+      tdIn.appendChild(inputArea);
+
+      const tdState = el("td");
+      const stateBadge = el("span", "未検証");
+      stateBadge.className = "tc-state-badge pending";
+      tdState.appendChild(stateBadge);
+
+      const rowObj = { input: inputArea, stateBadge, output: null };
+
+      inputArea.addEventListener("input", () => {
+        rowObj.output = null;
+        stateBadge.textContent = "未検証";
+        stateBadge.className = "tc-state-badge pending";
+        if (idx === 0) {
+          inputPreviewCode.textContent = inputArea.value || "(入力なし)";
+        }
+      });
+
+      tr.append(tdNo, tdIn, tdState);
+      tbody.appendChild(tr);
+      fields.testRows.push(rowObj);
+    };
+
+    solutionEditor.addEventListener("input", () => {
+      for (const t of fields.testRows) {
+        t.output = null;
+        t.stateBadge.textContent = "未検証";
+        t.stateBadge.className = "tc-state-badge pending";
+      }
+    });
+
+    runBtn.addEventListener("click", async () => {
+      runBtn.disabled = true;
+      verifyAllBtn.disabled = true;
+      floatingConsole.hidden = false;
+      consoleOutput.textContent = "実行中…";
+      try {
+        const runner = getRunnerForLang(currentEditorLang);
+        await runner.whenReady();
+        const firstIn = fields.testRows.length > 0 ? fields.testRows[0].input.value : "";
+        const r = await runner.run(solutionEditor.value, firstIn);
+        let out = r.lines.join("\n");
+        if (r.timedOut) out += "\n時間切れです";
+        consoleOutput.textContent = out || "(出力なし)";
+      } catch (e) {
+        consoleOutput.textContent = "エラー: " + e.message;
+      }
+      runBtn.disabled = false;
+      verifyAllBtn.disabled = false;
+    });
+
+    const verifyAllCases = async () => {
+      verifyAllBtn.disabled = true;
+      runBtn.disabled = true;
+      analysisStatus.textContent = "全テストケースを実行・検証中…";
+      try {
+        const runner = getRunnerForLang(currentEditorLang);
+        await runner.whenReady();
+        for (const t of fields.testRows) {
+          const r = await runner.run(solutionEditor.value, t.input.value);
+          if (r.hasError || r.timedOut) {
+            t.output = null;
+            t.stateBadge.textContent = "エラー";
+            t.stateBadge.className = "tc-state-badge error";
+            throw new Error(r.lines.join("\n") || "実行時間切れ");
+          }
+          t.output = r.lines.join("\n").trim();
+          t.stateBadge.textContent = "検証OK";
+          t.stateBadge.className = "tc-state-badge ok";
+        }
+        analysisStatus.textContent = "すべてのテストケースの検証が完了しました。";
+      } catch (e) {
+        analysisStatus.textContent = "検証エラー: " + e.message;
+      }
+      verifyAllBtn.disabled = false;
+      runBtn.disabled = false;
+    };
+
+    verifyAllBtn.addEventListener("click", verifyAllCases);
+
+    const analyzeButton = makeButton("正解例を解析して必須条件候補を抽出", async () => {
+      analyzeButton.disabled = true;
+      analysisStatus.textContent = getLanguageLabel(currentEditorLang) + " のコードを解析中…";
+      try {
+        const runner = getRunnerForLang(currentEditorLang);
+        await runner.whenReady();
+        const candidates = await analyzeCodeByLanguage(runner, solutionEditor.value, currentEditorLang);
+        fields.candidates = candidates;
+        fields.requirements = [];
+        renderCriteria(criteriaBox, candidates);
+        analysisStatus.textContent = candidates.length + "個の候補を抽出しました。必須にしたい項目にチェックしてください。";
+      } catch (e) {
+        analysisStatus.textContent = "解析できませんでした: " + e.message;
+      }
+      analyzeButton.disabled = false;
+    });
+
+    const addRuleType = el("select");
+    for (const [v, label] of [["syntax", "構文"], ["call", "関数・命令"], ["variable", "変数名"], ["operator", "演算子"]]) {
+      const opt = el("option", label);
+      opt.value = v;
+      addRuleType.appendChild(opt);
+    }
+    const addRuleName = el("input");
+    addRuleName.placeholder = "例: For / ForOf / FunctionDef / console.log";
+    const addRuleButton = makeButton("条件を追加", () => {
+      const rule = { type: addRuleType.value, name: addRuleName.value.trim() };
+      if (!rule.name) return;
+      if (!fields.requirements.some((x) => x.type === rule.type && x.name === rule.name)) {
+        fields.requirements.push(rule);
+      }
+      const all = [...(fields.candidates || []), ...fields.requirements].filter(
+        (x, i, a) => a.findIndex((y) => y.type === x.type && y.name === x.name) === i
+      );
+      renderCriteria(criteriaBox, all);
+      addRuleName.value = "";
+    });
+
+    const ruleAddBar = el("div");
+    ruleAddBar.className = "flex-row mt";
+    ruleAddBar.append(addRuleType, addRuleName, addRuleButton);
+
+    const analyzeWrap = el("div");
+    analyzeWrap.appendChild(analyzeButton);
+
+    addTestRow();
+
+    lowerConfigCard.append(
+      el("h3", "追加オプション・必須条件設定"),
+      analysisStatus,
+      dualLangLabel,
+      otherLangPanel,
+      labeled("最初から書いておくコード（なくてもOK）", fields.starter),
+      el("hr"),
+      el("h4", "構文・内容の必須条件"),
+      el("p", "正解例から自動抽出した候補にチェックを入れるか、独自条件を追加できます。"),
+      analyzeWrap,
+      criteriaBox,
+      ruleAddBar
+    );
+
+    sFields.append(workspace, lowerConfigCard);
     return;
   }
 
