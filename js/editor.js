@@ -462,25 +462,6 @@ function buildFields(kind) {
 
     const analysisStatus = el("p", "正解例コードを入力し、「全ケース検証」でテストケースの動作確認ができます（出力例は表示されません）。");
     analysisStatus.className = "section-caption";
-    
-    const otherLangPanel = el("div");
-    otherLangPanel.className = "other-lang-panel";
-    otherLangPanel.hidden = true;
-
-    const otherLangTitle = el("h4", "もう一方の言語の正解例・初期コード");
-    const otherSolutionEditor = makeTextarea(6, "");
-    otherSolutionEditor.style.fontFamily = "var(--font-mono)";
-    fields.otherSolution = otherSolutionEditor;
-
-    const otherStarterEditor = makeTextarea(3, "");
-    otherStarterEditor.style.fontFamily = "var(--font-mono)";
-    fields.otherStarter = otherStarterEditor;
-
-    otherLangPanel.append(
-      otherLangTitle,
-      labeled("もう一方の言語の正解例コード", otherSolutionEditor),
-      labeled("もう一方の言語の初期コード（任意）", otherStarterEditor)
-    );
 
     // 言語ごとのドラフト状態を保持（Python / JavaScript 切替時も入力を失わない）
     const langDrafts = {
@@ -527,15 +508,6 @@ function buildFields(kind) {
         ? "// 学習者のエディタに最初から表示しておくコード（任意）"
         : "# 学習者のエディタに最初から表示しておくコード（任意）";
 
-      const otherLang = lang === "javascript" ? "python" : "javascript";
-      otherLangTitle.textContent = getLanguageLabel(otherLang) + " 側（両対応用）の設定";
-      otherSolutionEditor.placeholder = otherLang === "javascript"
-        ? "// JavaScript の正解例コード"
-        : "# Python の正解例コード";
-      otherStarterEditor.placeholder = otherLang === "javascript"
-        ? "// JavaScript の初期コード（任意）"
-        : "# Python の初期コード（任意）";
-
       for (const t of fields.testRows) {
         t.output = null;
         t.stateBadge.textContent = "未検証";
@@ -555,10 +527,6 @@ function buildFields(kind) {
       const prev = currentEditorLang;
       currentEditorLang = langSelect.value;
       applyLanguageUi(currentEditorLang, true, prev);
-    });
-
-    dualLangCheck.addEventListener("change", () => {
-      otherLangPanel.hidden = !dualLangCheck.checked;
     });
 
     const addTestRow = () => {
@@ -701,8 +669,6 @@ function buildFields(kind) {
     lowerConfigCard.append(
       el("h3", "追加オプション・必須条件設定"),
       analysisStatus,
-      dualLangLabel,
-      otherLangPanel,
       labeled("最初から書いておくコード（なくてもOK）", fields.starter),
       el("hr"),
       el("h4", "構文・内容の必須条件"),
@@ -863,48 +829,6 @@ async function buildContent(kind) {
     tests: computedTests,
     requirements: fields.requirements || [],
   };
-
-  if (fields.dualLangCheck && fields.dualLangCheck.checked) {
-    const otherLang = activeLang === "javascript" ? "python" : "javascript";
-    const otherSol = fields.otherSolution.value;
-    if (!otherSol.trim()) {
-      throw new Error("両対応にする場合は " + getLanguageLabel(otherLang) + " の正解例コードも入力してください");
-    }
-    const otherRunner = getRunnerForLang(otherLang);
-    await otherRunner.whenReady();
-
-    const otherTests = [];
-    for (const row of fields.testRows) {
-      const r = await otherRunner.run(otherSol, row.input.value);
-      if (r.hasError || r.timedOut) {
-        throw new Error(getLanguageLabel(otherLang) + " 正解例の実行エラー: " + (r.lines.join("\n") || "時間切れ"));
-      }
-      otherTests.push({
-        input: row.input.value.trimEnd(),
-        expected: r.lines.join("\n").trim(),
-      });
-    }
-
-    const otherVariant = {
-      starter: fields.otherStarter.value,
-      solutionCode: otherSol,
-      tests: otherTests,
-      requirements: [],
-    };
-
-    const variants = activeLang === "python"
-      ? { python: primaryVariant, javascript: otherVariant }
-      : { javascript: primaryVariant, python: otherVariant };
-
-    return {
-      statement,
-      starter: primaryVariant.starter,
-      solutionCode: primaryVariant.solutionCode,
-      tests: primaryVariant.tests,
-      requirements: primaryVariant.requirements,
-      variants,
-    };
-  }
 
   return {
     statement,

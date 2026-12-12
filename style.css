@@ -1395,14 +1395,3 @@ hr {
   color: var(--editor-text);
 }
 
-.other-lang-panel {
-  background: var(--bg-secondary);
-  border: 1px solid var(--separator);
-  border-radius: var(--radius-md);
-  padding: 16px 18px;
-  margin: 12px 0 16px;
-}
-
-.other-lang-panel h4 {
-  margin-top: 0;
-}
