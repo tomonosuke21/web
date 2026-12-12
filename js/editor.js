@@ -462,14 +462,7 @@ function buildFields(kind) {
 
     const analysisStatus = el("p", "正解例コードを入力し、「全ケース検証」でテストケースの動作確認ができます（出力例は表示されません）。");
     analysisStatus.className = "section-caption";
-
-    const dualLangCheck = el("input");
-    dualLangCheck.type = "checkbox";
-    const dualLangLabel = el("label", "Python と JavaScript の両方で解ける問題にする");
-    dualLangLabel.className = "filter-check";
-    dualLangLabel.prepend(dualLangCheck);
-    fields.dualLangCheck = dualLangCheck;
-
+    
     const otherLangPanel = el("div");
     otherLangPanel.className = "other-lang-panel";
     otherLangPanel.hidden = true;
