@@ -173,7 +173,8 @@ async function analyzeJavaScript(code) {
     ["DoWhile", /\bdo\s*\{[\s\S]*?\}\s*while\s*\(/],
     ["If", /\bif\s*\(/],
     ["Else", /\belse\b/],
-    ["Ternary", /\?[^:?\r\n]+:/],
+    ["Ternary", /\?[^:?
+]+:/],
     ["FunctionDef", /\bfunction\b|=>/],
     ["ArrowFunction", /\([^)]*\)\s*=>|\b[A-Za-z_$][\w$]*\s*=>/],
     ["ClassDef", /\bclass\b/],
