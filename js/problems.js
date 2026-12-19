@@ -1,23 +1,31 @@
 const gridEl = document.getElementById("problem-grid");
 const statusEl = document.getElementById("grid-status");
 const keywordInput = document.getElementById("filter-keyword");
+const languageSelect = document.getElementById("filter-language");
 const difficultySelect = document.getElementById("filter-difficulty");
 const unsolvedCheck = document.getElementById("filter-unsolved");
 
-// new.html のときは、新しい順に並べる
 const isNewPage = document.body.dataset.page === "new";
 const fromParam = isNewPage ? "new" : "problems";
 
-const badges = new Map(); // ステージID: 「クリア済み」バッジ
-const cards = new Map();  // ステージID: カード要素
+const badges = new Map();
+const cards = new Map();
 let solvedIds = new Set();
+
+function syncProblemLanguageFilter() {
+  const mode = typeof getLanguageMode === "function" ? getLanguageMode() : "";
+  if (languageSelect) {
+    languageSelect.value = mode === "all" ? "" : mode;
+  }
+}
+
+syncProblemLanguageFilter();
 
 function formatDate(iso) {
   const d = new Date(iso);
   return d.getFullYear() + "/" + (d.getMonth() + 1) + "/" + d.getDate();
 }
 
-// 公開済みクエストの「練習問題」ステージを、20件ずつ取る
 function fetchProblemPage(from, to) {
   let query = db
     .from("stages")
@@ -28,6 +36,11 @@ function fetchProblemPage(from, to) {
   const kw = keywordInput ? keywordInput.value.trim() : "";
   if (kw) {
     query = query.ilike("title", "%" + kw + "%");
+  }
+
+  const lang = languageSelect ? languageSelect.value : "";
+  if (lang) {
+    query = query.eq("quests.language", lang);
   }
 
   const diff = difficultySelect ? difficultySelect.value : "";
@@ -76,11 +89,10 @@ function createProblemCard(row) {
   badges.set(row.id, badge);
   cards.set(row.id, card);
 
-  card.append(el("h3", row.title), sub, meta, badge);
+  card.append(langIcon(quest.language), el("h3", row.title), sub, meta, badge);
   return card;
 }
 
-// 自分がクリアしたものに、バッジを出す
 async function showBadges(ids) {
   if (currentUser === null || ids.length === 0) {
     applyUnsolvedVisibility();
@@ -124,6 +136,14 @@ if (keywordInput) {
     searchTimer = setTimeout(resetAndReload, 250);
   });
 }
+if (languageSelect) {
+  languageSelect.addEventListener("change", () => {
+    if (typeof setLanguageMode === "function") {
+      setLanguageMode(languageSelect.value || "all");
+    }
+    resetAndReload();
+  });
+}
 if (difficultySelect) {
   difficultySelect.addEventListener("change", resetAndReload);
 }
@@ -131,7 +151,11 @@ if (unsolvedCheck) {
   unsolvedCheck.addEventListener("change", applyUnsolvedVisibility);
 }
 
-// ログイン・ログアウトのたびに、バッジを付け直す
+document.addEventListener("language-mode-change", () => {
+  syncProblemLanguageFilter();
+  resetAndReload();
+});
+
 document.addEventListener("auth-ready", async () => {
   solvedIds.clear();
   for (const badge of badges.values()) badge.hidden = true;
