@@ -1576,7 +1576,8 @@ button.secondary:hover:not(:disabled) { background: var(--bg-secondary); }
 }
 .mypage-grid[hidden] { display: none; }
 @media (max-width: 860px) { .mypage-grid { grid-template-columns: 1fr; } }
-.mypage-col { display: flex; flex-direction: column; }
+.mypage-col { display: flex; flex-direction: column; gap: 20px; width: 100%; min-width: 0; }
+.mypage-col > .center-card { width: 100%; max-width: none; margin: 0; }
 .mypage-profile { width: 100%; text-align: center; margin: 0; }
 .mypage-profile .avatar { margin: 0 auto 14px; }
 .mypage-name { margin: 0 0 8px; font-size: 1.3rem; word-break: break-word; }
@@ -1596,3 +1597,59 @@ button.secondary:hover:not(:disabled) { background: var(--bg-secondary); }
 .nickname-row { display: flex; gap: 10px; }
 .nickname-row input { flex: 1; min-width: 0; }
 #nickname-message { display: block; margin-top: 8px; font-size: 0.86rem; color: var(--success); font-weight: 600; }
+
+
+/* =========================================
+   問題作成画面（editor.html）のUI統一・調整
+   ========================================= */
+.editor-workspace-section {
+  max-width: 1120px;
+  margin: 0 auto 24px;
+}
+
+.editor-stage-header-card {
+  border-left: 4px solid var(--accent);
+  padding: 20px 24px;
+}
+
+.editor-stage-header-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.editor-stage-header-top h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.editor-stage-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: flex-end;
+}
+
+.editor-stage-meta-row label {
+  margin: 0;
+}
+
+.editor-subconfig-card {
+  margin-top: 20px;
+}
+
+.editor-lower-sections {
+  max-width: 1120px;
+  margin: 0 auto;
+}
+
+.editor-save-bar {
+  justify-content: flex-start;
+  margin-top: 16px;
+}
+
+.editor-save-bar .success {
+  padding: 10px 22px;
+  font-size: 0.92rem;
+}
