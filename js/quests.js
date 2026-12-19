@@ -54,7 +54,7 @@ function createQuestCard(quest) {
   );
   meta.className = "grid-card-meta";
 
-  card.append(el("h3", quest.title), desc, meta);
+  card.append(langIcon(quest.language), el("h3", quest.title), desc, meta);
   return card;
 }
 

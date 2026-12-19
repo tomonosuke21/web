@@ -89,7 +89,7 @@ function createProblemCard(row) {
   badges.set(row.id, badge);
   cards.set(row.id, card);
 
-  card.append(el("h3", row.title), sub, meta, badge);
+  card.append(langIcon(quest.language), el("h3", row.title), sub, meta, badge);
   return card;
 }
 

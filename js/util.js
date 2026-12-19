@@ -59,3 +59,11 @@ function setLanguageMode(mode) {
   } catch (_) {}
   document.dispatchEvent(new CustomEvent("language-mode-change", { detail: { mode: next } }));
 }
+
+
+// 言語アイコン(カードの左上に出す小さな色付きタイル)
+function langIcon(language) {
+  const icon = el("span", language === "javascript" ? "JS" : language === "python" ? "Py" : "?");
+  icon.className = "lang-icon lang-" + language;
+  return icon;
+}

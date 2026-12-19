@@ -30,6 +30,7 @@
 
   let active = document.body.dataset.page || "";
   if (active === "quest") active = "quests";
+  if (active === "login") active = "mypage";
   if (active === "stage") {
     const from = new URLSearchParams(window.location.search).get("from");
     active = from === "problems" || from === "new" ? from : "quests";
@@ -76,8 +77,37 @@
     syncModeButtons(nextMode);
   });
 
-  inner.append(titleLink, modeSwitch);
+  const headerAccount = make("div", "header-account");
+  headerAccount.id = "header-account";
+
+  const headerRight = make("div", "site-header-right");
+  headerRight.append(modeSwitch, headerAccount);
+
+  inner.append(titleLink, headerRight);
   header.appendChild(inner);
+
+  // ログイン状態に合わせて、ヘッダー右のアカウント表示を作り直す(auth.js から呼ばれる)
+  window.renderHeaderAccount = function (user, profile) {
+    headerAccount.textContent = "";
+    if (!user) {
+      headerAccount.append(
+        makeLink("ログイン", "login.html", "header-login-link"),
+        makeLink("新規登録", "login.html", "header-signup-link")
+      );
+      return;
+    }
+    const name = profile && profile.nickname ? profile.nickname : "マイページ";
+    const link = makeLink("", "mypage.html", "header-user-link");
+    const avatar = make("span", "avatar avatar-sm", Array.from(name)[0] || "?");
+    link.appendChild(avatar);
+    if (profile) {
+      const pts = Math.max(0, Number(profile.points) || 0);
+      const lv = typeof calcRank === "function" ? calcRank(pts) : 1;
+      link.appendChild(make("span", "header-lv", "Lv." + lv));
+    }
+    headerAccount.appendChild(link);
+  };
+  window.renderHeaderAccount(null, null);
 
   // ----- サイドバー -----
   const menu = [
@@ -85,6 +115,7 @@
     { key: "quests", label: "問題", href: "quests.html" },
     { key: "new", label: "新着問題", href: "new.html" },
     { key: "editor", label: "問題を作る", href: "editor.html" },
+    { key: "mypage", label: "マイページ", href: "mypage.html" },
   ];
   const sideNav = make("nav", "sidebar-nav");
   let createLink = null;
@@ -97,36 +128,8 @@
     sideNav.appendChild(link);
   }
 
-  // ----- ログインとニックネーム -----
-  const account = make("div", "sidebar-account");
-
-  const login = make("button", "", "GitHubでログイン");
-  login.id = "login";
-  const logout = make("button", "secondary", "ログアウト");
-  logout.id = "logout";
-  logout.hidden = true;
-  const user = make("span");
-  user.id = "user";
-
-  const edit = make("div");
-  edit.id = "profile-edit";
-  edit.hidden = true;
-  const label = make("label", "", "ニックネーム");
-  label.htmlFor = "nickname-input";
-  const input = make("input");
-  input.id = "nickname-input";
-  input.type = "text";
-  input.maxLength = 20;
-  const save = make("button", "", "保存");
-  save.id = "nickname-save";
-  const message = make("span");
-  message.id = "nickname-message";
-  edit.append(label, input, save, message);
-
-  account.append(login, logout, user, edit);
-
   const sidebarInner = make("div", "sidebar-inner");
-  sidebarInner.append(sideNav, account);
+  sidebarInner.append(sideNav);
   const sidebar = make("aside", "sidebar");
   sidebar.appendChild(sidebarInner);
 

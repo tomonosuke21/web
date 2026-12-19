@@ -36,64 +36,30 @@ async function loadProfile() {
 // 画面の表示を、今の状態に合わせる
 function renderAuth() {
   const loggedIn = currentUser !== null;
-  loginButton.hidden = loggedIn;
-  logoutButton.hidden = !loggedIn;
-  profileEdit.hidden = !loggedIn;
+  if (loginButton) loginButton.hidden = loggedIn;
+  if (logoutButton) logoutButton.hidden = !loggedIn;
+  if (profileEdit) profileEdit.hidden = !loggedIn;
 
-  let rankBox = document.getElementById("sidebar-rank-box");
-  if (!rankBox && userText && userText.parentNode) {
-    rankBox = document.createElement("div");
-    rankBox.id = "sidebar-rank-box";
-    rankBox.className = "sidebar-rank-box";
-    userText.after(rankBox);
+  if (typeof window.renderHeaderAccount === "function") {
+    window.renderHeaderAccount(currentUser, currentProfile);
   }
 
-  if (!loggedIn) {
-    userText.textContent = "ログインしていません";
-    if (rankBox) rankBox.hidden = true;
-    return;
+  if (userText) {
+    if (!loggedIn) {
+      userText.textContent = "ログインしていません";
+    } else if (currentProfile === null) {
+      userText.textContent = "ログイン中";
+    } else {
+      const roleLabel = ROLE_LABELS[currentProfile.role] || "";
+      userText.textContent = currentProfile.nickname + (roleLabel ? "(" + roleLabel + ")" : "");
+    }
   }
-  if (currentProfile === null) {
-    userText.textContent = "ログイン中";
-    if (rankBox) rankBox.hidden = true;
-    return;
+  if (loggedIn && currentProfile !== null && nicknameInput) {
+    nicknameInput.value = currentProfile.nickname;
   }
-  const roleLabel = ROLE_LABELS[currentProfile.role] || "";
-  userText.textContent = "ログイン中: " + currentProfile.nickname + "(" + roleLabel + ")";
-  nicknameInput.value = currentProfile.nickname;
 
-  if (rankBox) {
-    const pts = Math.max(0, Number(currentProfile.points) || 0);
-    const rank = typeof calcRank === "function" ? calcRank(pts) : Math.min(100, Math.floor(pts / 100) + 1);
-    const rem = typeof calcNextRankRemaining === "function" ? calcNextRankRemaining(pts) : (rank >= 100 ? 0 : rank * 100 - pts);
-    const pct = rank >= 100 ? 100 : (pts % 100);
-
-    rankBox.hidden = false;
-    rankBox.textContent = "";
-
-    const topRow = document.createElement("div");
-    topRow.className = "rank-top-row";
-    const lvBadge = document.createElement("span");
-    lvBadge.className = "rank-lv-badge";
-    lvBadge.textContent = "Lv." + rank;
-    const ptSpan = document.createElement("span");
-    ptSpan.className = "rank-pt-text";
-    ptSpan.textContent = pts + " pt";
-    topRow.append(lvBadge, ptSpan);
-
-    const barTrack = document.createElement("div");
-    barTrack.className = "rank-bar-track";
-    const barFill = document.createElement("div");
-    barFill.className = "rank-bar-fill";
-    barFill.style.width = pct + "%";
-    barTrack.appendChild(barFill);
-
-    const subText = document.createElement("div");
-    subText.className = "rank-sub-text";
-    subText.textContent = rank >= 100 ? "MAX ランク到達 (Lv.100)" : "次のランクまであと " + rem + " pt";
-
-    rankBox.append(topRow, barTrack, subText);
-  }
+  // マイページ側の表示(mypage.js が定義している)
+  if (typeof window.renderMyPage === "function") window.renderMyPage();
 }
 
 // ポイントを加算する(DB側の関数 add_points を呼び、加算後のプロフィールを取り直す)
@@ -137,6 +103,15 @@ db.auth.onAuthStateChange((event, session) => {
   // プロフィールは少し待ってから取る
   // (コールバックの中で直接Supabaseを呼ぶと、止まることがあるため)
   setTimeout(async () => {
+    const page = document.body.dataset.page;
+    if (currentUser && page === "login") {
+      window.location.replace("index.html");
+      return;
+    }
+    if (!currentUser && page === "mypage") {
+      window.location.replace("login.html");
+      return;
+    }
     await loadProfile();
     renderAuth();
     if (typeof onAuthReady === "function") onAuthReady();
@@ -145,19 +120,26 @@ db.auth.onAuthStateChange((event, session) => {
 });
 
 // GitHubでログイン
-loginButton.addEventListener("click", () => {
-  db.auth.signInWithOAuth({
-    provider: "github",
-    options: { redirectTo: window.location.origin + window.location.pathname },
+// (ログイン後は index.html に戻る。Supabase側の許可済みURLと同じ場所)
+if (loginButton) {
+  loginButton.addEventListener("click", () => {
+    const dir = window.location.pathname.replace(/[^/]*$/, "");
+    db.auth.signInWithOAuth({
+      provider: "github",
+      options: { redirectTo: window.location.origin + dir + "index.html" },
+    });
   });
-});
+}
 
-logoutButton.addEventListener("click", () => {
-  db.auth.signOut();
-});
+if (logoutButton) {
+  logoutButton.addEventListener("click", async () => {
+    await db.auth.signOut();
+    window.location.href = "login.html";
+  });
+}
 
 // ニックネームを保存する
-nicknameSave.addEventListener("click", async () => {
+if (nicknameSave) nicknameSave.addEventListener("click", async () => {
   const name = nicknameInput.value.trim();
   if (name.length < 2 || name.length > 20) {
     nicknameMessage.textContent = "2〜20文字で入力してください";
