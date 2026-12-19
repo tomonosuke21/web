@@ -364,8 +364,7 @@ function buildFields(kind) {
 
     const exBox = el("div");
     exBox.className = "example-box";
-    const exCode = el("pre", "【出力例】
-(テストケース1の検証後に表示されます)");
+    const exCode = el("pre", "【出力例】\n(テストケース1の検証後に表示されます)");
     exCode.className = "example-code";
     exBox.append(el("h4", "入力例 / 出力例"), exCode);
 
@@ -500,13 +499,9 @@ function buildFields(kind) {
       const expVal = firstRow.output !== null ? firstRow.output : "(「全ケース検証」で確定)";
       let text = "";
       if (inVal.trim() !== "") {
-        text += "【入力】
-" + inVal + "
-
-";
+        text += "【入力】\n" + inVal + "\n\n";
       }
-      text += "【出力例】
-" + expVal;
+      text += "【出力例】\n" + expVal;
       exCode.textContent = text;
     }
 
@@ -628,10 +623,8 @@ function buildFields(kind) {
         await runner.whenReady();
         const firstIn = fields.testRows.length > 0 ? fields.testRows[0].input.value : "";
         const r = await runner.run(solutionEditor.value, firstIn);
-        let out = r.lines.join("
-");
-        if (r.timedOut) out += "
-時間切れです";
+        let out = r.lines.join("\n");
+        if (r.timedOut) out += "\n時間切れです";
         consoleOutput.textContent = out || "(出力なし)";
       } catch (e) {
         consoleOutput.textContent = "エラー: " + e.message;
@@ -654,11 +647,9 @@ function buildFields(kind) {
             t.expectedCode.textContent = "(エラー)";
             t.stateBadge.textContent = "エラー";
             t.stateBadge.className = "tc-state-badge error";
-            throw new Error(r.lines.join("
-") || "実行時間切れ");
+            throw new Error(r.lines.join("\n") || "実行時間切れ");
           }
-          const expected = r.lines.join("
-").trim();
+          const expected = r.lines.join("\n").trim();
           t.output = expected;
           t.expectedCode.textContent = expected || "(出力なし)";
           t.stateBadge.textContent = "OK";
@@ -842,8 +833,7 @@ async function buildContent(kind) {
   if (kind === "fill") {
     const template = fields.template.value.trimEnd();
     const blanks = fields.answers.value
-      .split("
-")
+      .split("\n")
       .map((s) => s.trim())
       .filter((s) => s !== "");
     const blankCount = template.split("___").length - 1;
@@ -872,11 +862,9 @@ async function buildContent(kind) {
       t.expectedCode.textContent = "(エラー)";
       t.stateBadge.textContent = "エラー";
       t.stateBadge.className = "tc-state-badge error";
-      throw new Error("正解例の実行エラー: " + (r.lines.join("
-") || "時間切れ"));
+      throw new Error("正解例の実行エラー: " + (r.lines.join("\n") || "時間切れ"));
     }
-    const expected = r.lines.join("
-").trim();
+    const expected = r.lines.join("\n").trim();
     t.output = expected;
     t.expectedCode.textContent = expected || "(出力なし)";
     t.stateBadge.textContent = "OK";
