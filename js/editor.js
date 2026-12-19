@@ -28,35 +28,7 @@ const KIND_LABELS = { study: "スタディ", fill: "穴埋め", problem: "練習
 let selectedQuest = null;
 let currentStages = [];
 let fields = {};
-const runnersByLang = new Map();
-
-function getRunnerForLang(lang) {
-  const target = lang || "python";
-  if (!runnersByLang.has(target)) {
-    runnersByLang.set(target, createRunner(target));
-  }
-  return runnersByLang.get(target);
-}
-
-function getDefaultLanguage() {
-  if (selectedQuest && selectedQuest.language) return selectedQuest.language;
-  const mode = typeof getLanguageMode === "function" ? getLanguageMode() : "python";
-  return mode === "javascript" ? "javascript" : "python";
-}
-
-function getLanguageLabel(lang) {
-  return LANGUAGE_LABELS[lang] || lang || "Python";
-}
-
-function syncNewQuestLanguageFromMode() {
-  const mode = typeof getLanguageMode === "function" ? getLanguageMode() : "python";
-  if (qLanguage && (mode === "python" || mode === "javascript")) {
-    qLanguage.value = mode;
-  }
-}
-
-syncNewQuestLanguageFromMode();
-document.addEventListener("language-mode-change", syncNewQuestLanguageFromMode);
+let authorRunner = null;
 
 function makeButton(label, onClick) {
   const button = el("button", label);
@@ -79,6 +51,7 @@ function makeTextarea(rows, placeholder = "") {
   return t;
 }
 
+// ---------- ログイン状態に合わせて表示を切り替える ----------
 function onAuthReady() {
   const role = currentProfile ? currentProfile.role : null;
   const canAuthor = role === "author" || role === "admin";
@@ -98,6 +71,7 @@ function onAuthReady() {
   if (role === "admin") loadPendingQuests();
 }
 
+// ---------- クエストを作る ----------
 qCreate.addEventListener("click", async () => {
   const title = qTitle.value.trim();
   if (title === "") {
@@ -115,7 +89,7 @@ qCreate.addEventListener("click", async () => {
       difficulty: Number(qDifficulty.value),
       minutes: Number(qMinutes.value),
     })
-    .select("id, title, status, language")
+    .select("id, title, status")
     .single();
   qCreate.disabled = false;
 
@@ -132,10 +106,11 @@ qCreate.addEventListener("click", async () => {
   selectQuest(data);
 });
 
+// ---------- 自分のクエスト一覧 ----------
 async function loadMyQuests() {
   const { data, error } = await db
     .from("quests")
-    .select("id, title, status, language")
+    .select("id, title, status")
     .eq("author_id", currentUser.id)
     .order("id", { ascending: false });
 
@@ -155,6 +130,7 @@ async function loadMyQuests() {
   for (const quest of data) list.appendChild(createMyQuestItem(quest));
   myQuests.appendChild(list);
 
+  // 未選択なら最新の未公開クエストを自動的に選択状態にしてすぐ作問できるようにする
   if (!selectedQuest) {
     const editable = data.find((q) => q.status !== "published");
     if (editable) selectQuest(editable);
@@ -248,6 +224,7 @@ async function deleteQuest(quest) {
   onAuthReady();
 }
 
+// ---------- ステージの編集 ----------
 function selectQuest(quest) {
   selectedQuest = quest;
   stageEditor.hidden = false;
@@ -310,6 +287,7 @@ async function deleteStage(stage) {
   loadStages();
 }
 
+// ---------- 種類ごとの入力欄（練習問題は解答画面と同じ2ペイン構成） ----------
 function buildFields(kind) {
   sFields.textContent = "";
   fields = {};
@@ -319,15 +297,17 @@ function buildFields(kind) {
     fields.requirements = [];
     fields.candidates = [];
 
-    const defaultLang = getDefaultLanguage();
-
+    // ====================================================
+    // 1. 上部：問題を解く画面(stage.html)と同一の左右2ペイン構成
+    // ====================================================
     const workspace = el("div");
     workspace.className = "ide-workspace";
 
-    // 左ペイン
+    // --- 左ペイン：問題文編集＆プレビュー（出力例は非表示） ---
     const leftPane = el("section");
     leftPane.className = "ide-left-pane";
 
+    // フローティング実行結果ウィンドウ（stage.htmlと同じ構造）
     const floatingConsole = el("div");
     floatingConsole.className = "floating-console";
     floatingConsole.hidden = true;
@@ -360,6 +340,7 @@ function buildFields(kind) {
     fields.statement = makeTextarea(10, "例: 2つの整数が1行ずつ入力されます。合計を出力してください。");
     fields.statement.className = "editor-statement-input";
 
+    // 入力例のみ表示（出力例は非表示）
     const inputPreviewBox = el("div");
     inputPreviewBox.className = "example-box";
     const inputPreviewCode = el("pre", "(テストケース1の入力がここに反映されます)");
@@ -368,7 +349,7 @@ function buildFields(kind) {
 
     leftPane.append(floatingConsole, probHeader, stmtLabel, fields.statement, inputPreviewBox);
 
-    // 右ペイン
+    // --- 右ペイン：ダークコードエディタ ＋ テストケース入力テーブル ---
     const rightPane = el("section");
     rightPane.className = "ide-right-pane";
 
@@ -389,18 +370,7 @@ function buildFields(kind) {
     verifyAllBtn.type = "button";
     verifyAllBtn.className = "ide-btn ide-btn-judge";
 
-    const langSelect = el("select");
-    langSelect.className = "ide-lang-select";
-    langSelect.setAttribute("aria-label", "正解例・検証言語");
-    for (const [val, label] of [["python", "Python"], ["javascript", "JavaScript"]]) {
-      const opt = el("option", label);
-      opt.value = val;
-      langSelect.appendChild(opt);
-    }
-    langSelect.value = defaultLang;
-    fields.activeLangSelect = langSelect;
-
-    tbLeft.append(runBtn, verifyAllBtn, langSelect);
+    tbLeft.append(runBtn, verifyAllBtn);
 
     const tbRight = el("div");
     tbRight.className = "ide-toolbar-right";
@@ -417,6 +387,7 @@ function buildFields(kind) {
     const solutionEditor = el("textarea");
     solutionEditor.className = "ide-code-input";
     solutionEditor.spellcheck = false;
+    solutionEditor.value = "# 正解例のPythonコードを入力\n";
     fields.solution = solutionEditor;
 
     attachLineNumbers(solutionEditor, gutter);
@@ -424,7 +395,7 @@ function buildFields(kind) {
     editorBox.append(toolbar, textareaWrap);
     rightPane.appendChild(editorBox);
 
-    // テストケーステーブル
+    // テストケーステーブル（出力例は画面に表示せず、入力のみ設定・状態バッジ表示）
     const tcPanel = el("div");
     tcPanel.className = "testcase-panel";
     const tcHeaderRow = el("div");
@@ -445,9 +416,8 @@ function buildFields(kind) {
     thNo.style.width = "46px";
     const thStatus = el("th", "検証状態");
     thStatus.style.width = "96px";
-    const inputHeaderTh = el("th", "入力");
-    headTr.append(thNo, inputHeaderTh, thStatus);
-    thead.append(headTr);
+    headTr.append(thNo, el("th", "入力 (input() で読み込む値 / なければ空)"), thStatus);
+    thead.appendChild(headTr);
 
     const tbody = el("tbody");
     table.append(thead, tbody);
@@ -456,78 +426,16 @@ function buildFields(kind) {
 
     workspace.append(leftPane, rightPane);
 
-    // 下部設定カード
+    // ====================================================
+    // 2. 下部：その下にこれまでの構成要素（初期コード・必須構文条件）を配置
+    // ====================================================
     const lowerConfigCard = el("div");
     lowerConfigCard.className = "center-card editor-subconfig-card";
 
     const analysisStatus = el("p", "正解例コードを入力し、「全ケース検証」でテストケースの動作確認ができます（出力例は表示されません）。");
     analysisStatus.className = "section-caption";
 
-    // 言語ごとのドラフト状態を保持（Python / JavaScript 切替時も入力を失わない）
-    const langDrafts = {
-      python: {
-        solution: "# 正解例のPythonコードを入力\n",
-        starter: "",
-        requirements: [],
-        candidates: [],
-      },
-      javascript: {
-        solution: "// 正解例のJavaScriptコードを入力 (出力: console.log / 入力: readline())\n",
-        starter: "",
-        requirements: [],
-        candidates: [],
-      },
-    };
-    fields.langDrafts = langDrafts;
-
-    fields.starter = makeTextarea(4, "");
-
     const criteriaBox = el("div");
-
-    function applyLanguageUi(lang, savePrev = false, prevLang = null) {
-      if (savePrev && prevLang && langDrafts[prevLang]) {
-        langDrafts[prevLang].solution = solutionEditor.value;
-        langDrafts[prevLang].starter = fields.starter.value;
-        langDrafts[prevLang].requirements = [...fields.requirements];
-        langDrafts[prevLang].candidates = [...fields.candidates];
-      }
-
-      const draft = langDrafts[lang] || langDrafts.python;
-      solutionEditor.value = draft.solution;
-      fields.starter.value = draft.starter;
-      fields.requirements = [...draft.requirements];
-      fields.candidates = [...draft.candidates];
-
-      inputHeaderTh.textContent = lang === "javascript"
-        ? "入力 (readline() で読み込む値 / なければ空)"
-        : "入力 (input() で読み込む値 / なければ空)";
-      solutionEditor.placeholder = lang === "javascript"
-        ? "// 正解例のJavaScriptコードを入力"
-        : "# 正解例のPythonコードを入力";
-      fields.starter.placeholder = lang === "javascript"
-        ? "// 学習者のエディタに最初から表示しておくコード（任意）"
-        : "# 学習者のエディタに最初から表示しておくコード（任意）";
-
-      for (const t of fields.testRows) {
-        t.output = null;
-        t.stateBadge.textContent = "未検証";
-        t.stateBadge.className = "tc-state-badge pending";
-      }
-
-      const all = [...fields.candidates, ...fields.requirements].filter(
-        (x, i, a) => a.findIndex((y) => y.type === x.type && y.name === x.name) === i
-      );
-      renderCriteria(criteriaBox, all);
-    }
-
-    let currentEditorLang = defaultLang;
-    applyLanguageUi(currentEditorLang, false, null);
-
-    langSelect.addEventListener("change", () => {
-      const prev = currentEditorLang;
-      currentEditorLang = langSelect.value;
-      applyLanguageUi(currentEditorLang, true, prev);
-    });
 
     const addTestRow = () => {
       const idx = fields.testRows.length;
@@ -541,6 +449,7 @@ function buildFields(kind) {
       inputArea.placeholder = "例: 3\n5";
       tdIn.appendChild(inputArea);
 
+      // 出力例そのものは表示せず、検証済みかどうかだけ内部保持＋状態ラベル表示
       const tdState = el("td");
       const stateBadge = el("span", "未検証");
       stateBadge.className = "tc-state-badge pending";
@@ -570,16 +479,17 @@ function buildFields(kind) {
       }
     });
 
+    // 単発実行テスト（テストケース1の入力を使ってフローティングコンソールに表示）
     runBtn.addEventListener("click", async () => {
       runBtn.disabled = true;
       verifyAllBtn.disabled = true;
       floatingConsole.hidden = false;
       consoleOutput.textContent = "実行中…";
       try {
-        const runner = getRunnerForLang(currentEditorLang);
-        await runner.whenReady();
+        if (!authorRunner) authorRunner = createRunner("python");
+        await authorRunner.whenReady();
         const firstIn = fields.testRows.length > 0 ? fields.testRows[0].input.value : "";
-        const r = await runner.run(solutionEditor.value, firstIn);
+        const r = await authorRunner.run(solutionEditor.value, firstIn);
         let out = r.lines.join("\n");
         if (r.timedOut) out += "\n時間切れです";
         consoleOutput.textContent = out || "(出力なし)";
@@ -590,15 +500,16 @@ function buildFields(kind) {
       verifyAllBtn.disabled = false;
     });
 
+    // 全テストケース検証（出力例はUIには出さず内部の expected として確定）
     const verifyAllCases = async () => {
       verifyAllBtn.disabled = true;
       runBtn.disabled = true;
       analysisStatus.textContent = "全テストケースを実行・検証中…";
       try {
-        const runner = getRunnerForLang(currentEditorLang);
-        await runner.whenReady();
+        if (!authorRunner) authorRunner = createRunner("python");
+        await authorRunner.whenReady();
         for (const t of fields.testRows) {
-          const r = await runner.run(solutionEditor.value, t.input.value);
+          const r = await authorRunner.run(solutionEditor.value, t.input.value);
           if (r.hasError || r.timedOut) {
             t.output = null;
             t.stateBadge.textContent = "エラー";
@@ -619,13 +530,17 @@ function buildFields(kind) {
 
     verifyAllBtn.addEventListener("click", verifyAllCases);
 
+    // 初期コード欄
+    fields.starter = makeTextarea(4, "# 学習者のエディタに最初から表示しておくコード（任意）");
+
+    // 構文・内容の必須条件抽出
     const analyzeButton = makeButton("正解例を解析して必須条件候補を抽出", async () => {
       analyzeButton.disabled = true;
-      analysisStatus.textContent = getLanguageLabel(currentEditorLang) + " のコードを解析中…";
+      analysisStatus.textContent = "コードを解析中…";
       try {
-        const runner = getRunnerForLang(currentEditorLang);
-        await runner.whenReady();
-        const candidates = await analyzeCodeByLanguage(runner, solutionEditor.value, currentEditorLang);
+        if (!authorRunner) authorRunner = createRunner("python");
+        await authorRunner.whenReady();
+        const candidates = await analyzePython(authorRunner, solutionEditor.value);
         fields.candidates = candidates;
         fields.requirements = [];
         renderCriteria(criteriaBox, candidates);
@@ -643,7 +558,7 @@ function buildFields(kind) {
       addRuleType.appendChild(opt);
     }
     const addRuleName = el("input");
-    addRuleName.placeholder = "例: For / ForOf / FunctionDef / console.log";
+    addRuleName.placeholder = "例: For / range / total / Add";
     const addRuleButton = makeButton("条件を追加", () => {
       const rule = { type: addRuleType.value, name: addRuleName.value.trim() };
       if (!rule.name) return;
@@ -682,6 +597,7 @@ function buildFields(kind) {
     return;
   }
 
+  // ---------- スタディモード ----------
   if (kind === "study") {
     const card = el("div");
     card.className = "center-card";
@@ -695,10 +611,7 @@ function buildFields(kind) {
       title.style.width = "100%";
       const text = makeTextarea(3);
 
-      const codeArea = makeTextarea(
-        5,
-        getDefaultLanguage() === "javascript" ? "// コード例（任意）" : "# コード例（任意）"
-      );
+      const codeArea = makeTextarea(5, "# コード例（任意）");
       codeArea.style.fontFamily = "var(--font-mono)";
 
       const row = el("section");
@@ -719,6 +632,7 @@ function buildFields(kind) {
     return;
   }
 
+  // ---------- 穴埋めテストモード ----------
   if (kind === "fill") {
     const card = el("div");
     card.className = "center-card";
@@ -797,45 +711,35 @@ async function buildContent(kind) {
     return { statement: statement, template: template, blanks: blanks };
   }
 
-  const activeLang = fields.activeLangSelect ? fields.activeLangSelect.value : getDefaultLanguage();
-  const solCode = fields.solution.value;
-  if (!solCode.trim()) {
-    throw new Error("正解例の" + getLanguageLabel(activeLang) + "コードを入力してください");
-  }
+  // 練習問題：未検証のテストケースがあれば保存時に自動で実行して期待値を確定する
+  if (!fields.solution.value.trim()) throw new Error("正解例のPythonコードを入力してください");
   if (fields.testRows.length === 0) throw new Error("テストケースを1つ以上追加してください");
 
-  const primaryRunner = getRunnerForLang(activeLang);
-  await primaryRunner.whenReady();
-
-  const computedTests = [];
-  for (const t of fields.testRows) {
-    const r = await primaryRunner.run(solCode, t.input.value);
-    if (r.hasError || r.timedOut) {
-      throw new Error("正解例の実行エラー: " + (r.lines.join("\n") || "時間切れ"));
+  if (fields.testRows.some((t) => t.output === null)) {
+    if (!authorRunner) authorRunner = createRunner("python");
+    await authorRunner.whenReady();
+    for (const t of fields.testRows) {
+      if (t.output === null) {
+        const r = await authorRunner.run(fields.solution.value, t.input.value);
+        if (r.hasError || r.timedOut) {
+          throw new Error("正解例の実行エラー: " + (r.lines.join("\n") || "時間切れ"));
+        }
+        t.output = r.lines.join("\n").trim();
+      }
     }
-    const expected = r.lines.join("\n").trim();
-    t.output = expected;
-    t.stateBadge.textContent = "検証OK";
-    t.stateBadge.className = "tc-state-badge ok";
-    computedTests.push({
-      input: t.input.value.trimEnd(),
-      expected,
-    });
   }
 
-  const primaryVariant = {
-    starter: fields.starter.value,
-    solutionCode: solCode,
-    tests: computedTests,
-    requirements: fields.requirements || [],
-  };
+  const tests = fields.testRows.map((r) => ({
+    input: r.input.value.trimEnd(),
+    expected: r.output,
+  }));
 
   return {
     statement,
-    starter: primaryVariant.starter,
-    solutionCode: primaryVariant.solutionCode,
-    tests: primaryVariant.tests,
-    requirements: primaryVariant.requirements,
+    starter: fields.starter.value,
+    solutionCode: fields.solution.value,
+    tests,
+    requirements: fields.requirements || [],
   };
 }
 
@@ -882,6 +786,7 @@ sAdd.addEventListener("click", async () => {
   loadStages();
 });
 
+// ---------- 管理者: 承認待ちの一覧 ----------
 async function loadPendingQuests() {
   const { data, error } = await db
     .from("quests")

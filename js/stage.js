@@ -32,6 +32,7 @@ clearCloseBtn.addEventListener("click", (e) => {
   clearOverlay.hidden = true;
 });
 
+// オーバーレイのボックス内クリックが背景に伝播しないように保護（誤閉鎖防止）
 const clearBox = clearOverlay.querySelector(".stage-clear-box");
 if (clearBox) {
   clearBox.addEventListener("click", (e) => {
@@ -39,6 +40,7 @@ if (clearBox) {
   });
 }
 
+// 獲得できるポイントを計算する（スタディは0pt、練習問題一覧からは一律10pt、クエストの問題は50×難易度）
 function calcEarnedPoints() {
   if (!currentStage || currentStage.kind === "study") return 0;
   if (fromParam === "problems" || fromParam === "new") return 10;
@@ -47,6 +49,7 @@ function calcEarnedPoints() {
   return 50 * diff;
 }
 
+// ---------- クリアしたときの処理 ----------
 async function markDone() {
   let statusNote = "";
   messageEl.textContent = "ステージクリア！";
@@ -55,6 +58,7 @@ async function markDone() {
     statusNote = "ログインすると進捗とポイントが保存されます";
     messageEl.textContent += " (" + statusNote + ")";
   } else {
+    // すでにクリア済みか先に確認する（user_id があれば user_id でも絞り込む）
     const { data: existing, error: checkError } = await db
       .from("stage_progress")
       .select("stage_id")
@@ -62,6 +66,7 @@ async function markDone() {
       .eq("user_id", currentUser.id)
       .maybeSingle();
 
+    // user_id カラムが存在しないテーブル定義の場合のフォールバック
     let alreadyCleared = Boolean(existing);
     if (checkError) {
       const { data: fallbackExisting } = await db
@@ -75,6 +80,7 @@ async function markDone() {
     if (alreadyCleared) {
       statusNote = "クリア済みのためポイント加算はありません（初回クリア時のみ獲得）";
     } else {
+      // stage_progress に進捗を記録（user_id を明示しつつ、不要なカラムエラー時は stage_id のみで再試行）
       let insertRes = await db
         .from("stage_progress")
         .insert({ stage_id: currentStage.id, user_id: currentUser.id });
@@ -92,6 +98,7 @@ async function markDone() {
         statusNote = "進捗の保存に失敗しました";
         messageEl.textContent += " (" + statusNote + ")";
       } else {
+        // 初回クリア時のみポイント付与
         const earned = calcEarnedPoints();
         if (earned > 0 && typeof addPoints === "function") {
           const res = await addPoints(earned);
@@ -119,6 +126,7 @@ async function markDone() {
   await showNext();
 }
 
+// 次のステージ(なければ、一覧)へのリンクを出す
 async function showNext() {
   const { data } = await db
     .from("stages")
@@ -159,6 +167,7 @@ async function showNext() {
   nextEl.appendChild(link);
 }
 
+// ---------- スタディ(スライド) ----------
 function renderStudy(content) {
   bodyEl.className = "center-card";
   const slides = Array.isArray(content.slides) ? content.slides : [];
@@ -217,6 +226,7 @@ function renderStudy(content) {
   show();
 }
 
+// ---------- 穴埋めテスト ----------
 function renderFill(content) {
   bodyEl.className = "center-card";
   const blanks = Array.isArray(content.blanks) ? content.blanks : [];
@@ -268,55 +278,18 @@ function renderFill(content) {
   bodyEl.append(stmt, pre, checkButton, result);
 }
 
-// 複数言語（python / javascript）対応の variant 解決
-function resolveVariant(content, defaultLanguage) {
-  const variants = content && typeof content.variants === "object" && content.variants !== null
-    ? content.variants
-    : null;
-  const availableLangs = variants ? Object.keys(variants).filter((k) => WORKER_FILES[k]) : [];
-
-  if (availableLangs.length > 0) {
-    const preferredMode = typeof getLanguageMode === "function" ? getLanguageMode() : defaultLanguage;
-    let chosenLang = defaultLanguage;
-    if (availableLangs.includes(preferredMode)) {
-      chosenLang = preferredMode;
-    } else if (!availableLangs.includes(chosenLang)) {
-      chosenLang = availableLangs[0];
-    }
-    const v = variants[chosenLang] || {};
-    return {
-      activeLang: chosenLang,
-      availableLangs,
-      starter: v.starter !== undefined ? v.starter : (content.starter || ""),
-      tests: Array.isArray(v.tests) ? v.tests : (Array.isArray(content.tests) ? content.tests : []),
-      requirements: Array.isArray(v.requirements) ? v.requirements : (Array.isArray(content.requirements) ? content.requirements : []),
-    };
-  }
-
-  return {
-    activeLang: defaultLanguage,
-    availableLangs: WORKER_FILES[defaultLanguage] ? [defaultLanguage] : [],
-    starter: content.starter || "",
-    tests: Array.isArray(content.tests) ? content.tests : [],
-    requirements: Array.isArray(content.requirements) ? content.requirements : [],
-  };
-}
-
-function renderProblem(content, defaultLanguage) {
-  const initialSpec = resolveVariant(content, defaultLanguage);
-  if (!WORKER_FILES[initialSpec.activeLang]) {
+// ---------- 練習問題(トイプロ風実行環境とジャッジモーダル) ----------
+function renderProblem(content, language) {
+  if (!WORKER_FILES[language]) {
     bodyEl.className = "center-card";
     bodyEl.textContent = "この言語は、まだ対応していません";
     return;
   }
 
   bodyEl.className = "ide-workspace";
-
-  let activeLang = initialSpec.activeLang;
-  let tests = initialSpec.tests;
-  let requirements = initialSpec.requirements;
-  let starterCode = initialSpec.starter;
-  let runner = createRunner(activeLang);
+  const tests = Array.isArray(content.tests) ? content.tests : [];
+  const requirements = Array.isArray(content.requirements) ? content.requirements : [];
+  const runner = createRunner(language);
 
   // 左ペイン
   const leftPane = el("section");
@@ -346,13 +319,20 @@ function renderProblem(content, defaultLanguage) {
   const stmt = el("p", content.statement || "");
   stmt.className = "problem-statement";
 
-  const exBox = el("div");
-  exBox.className = "example-box";
-  const exCode = el("pre");
-  exCode.className = "example-code";
-  exBox.append(el("h4", "入力例 / 出力例"), exCode);
+  leftPane.append(floatingConsole, probHeader, stmt);
 
-  leftPane.append(floatingConsole, probHeader, stmt, exBox);
+  if (tests.length > 0) {
+    const exBox = el("div");
+    exBox.className = "example-box";
+    const exCode = el("pre");
+    exCode.className = "example-code";
+    let exText = "";
+    if (tests[0].input) exText += "【入力】\n" + tests[0].input + "\n\n";
+    exText += "【出力例】\n" + tests[0].expected;
+    exCode.textContent = exText;
+    exBox.append(el("h4", "入力例 / 出力例"), exCode);
+    leftPane.append(exBox);
+  }
 
   // 右ペイン
   const rightPane = el("section");
@@ -373,18 +353,7 @@ function renderProblem(content, defaultLanguage) {
   const judgeButton = el("button", "ジャッジ");
   judgeButton.className = "ide-btn ide-btn-judge";
 
-  const langSelectInStage = el("select");
-  langSelectInStage.className = "ide-lang-select";
-  langSelectInStage.setAttribute("aria-label", "解答言語");
-  const candidateLangs = initialSpec.availableLangs.length > 0 ? initialSpec.availableLangs : [activeLang];
-  for (const l of candidateLangs) {
-    const opt = el("option", LANGUAGE_LABELS[l] || l);
-    opt.value = l;
-    langSelectInStage.appendChild(opt);
-  }
-  langSelectInStage.value = activeLang;
-
-  tbLeft.append(runButton, judgeButton, langSelectInStage);
+  tbLeft.append(runButton, judgeButton);
 
   const tbRight = el("div");
   tbRight.className = "ide-toolbar-right";
@@ -403,34 +372,49 @@ function renderProblem(content, defaultLanguage) {
   const editor = el("textarea");
   editor.className = "ide-code-input";
   editor.spellcheck = false;
-  editor.value = starterCode;
+  if (content.starter) {
+    editor.value = content.starter;
+  }
 
   const syncLines = attachLineNumbers(editor, gutter);
   resetBtn.addEventListener("click", () => {
-    editor.value = starterCode;
+    editor.value = content.starter || "";
     syncLines();
   });
 
   textareaWrap.append(gutter, editor);
   editorBox.append(toolbar, textareaWrap);
-  rightPane.appendChild(editorBox);
+  rightPane.append(editorBox);
 
   // テストケース表
-  const tcPanel = el("div");
-  tcPanel.className = "testcase-panel";
-  tcPanel.append(el("h4", "テストケース一覧"));
-  const table = el("table");
-  table.className = "testcase-table";
-  const thead = el("thead");
-  const headTr = el("tr");
-  const thNo = el("th", "No");
-  thNo.style.width = "50px";
-  headTr.append(thNo, el("th", "入力"), el("th", "求める結果"));
-  thead.append(headTr);
-  const tbody = el("tbody");
-  table.append(thead, tbody);
-  tcPanel.appendChild(table);
-  rightPane.appendChild(tcPanel);
+  if (tests.length > 0) {
+    const tcPanel = el("div");
+    tcPanel.className = "testcase-panel";
+    const table = el("table");
+    table.className = "testcase-table";
+    const thead = el("thead");
+    const headTr = el("tr");
+    const thNo = el("th", "No");
+    thNo.style.width = "50px";
+    headTr.append(thNo, el("th", "入力"), el("th", "求める結果"));
+    thead.append(headTr);
+
+    const tbody = el("tbody");
+    tests.forEach((t, i) => {
+      const tr = el("tr");
+      const cIn = el("code", t.input || "(なし)");
+      const tdIn = el("td");
+      tdIn.append(cIn);
+      const cExp = el("code", String(t.expected));
+      const tdExp = el("td");
+      tdExp.append(cExp);
+      tr.append(el("td", String(i + 1)), tdIn, tdExp);
+      tbody.append(tr);
+    });
+    table.append(thead, tbody);
+    tcPanel.append(el("h4", "テストケース一覧"), table);
+    rightPane.append(tcPanel);
+  }
 
   // ジャッジモーダル
   const backdrop = el("div");
@@ -473,73 +457,12 @@ function renderProblem(content, defaultLanguage) {
   function setBusy(busy) {
     runButton.disabled = busy;
     judgeButton.disabled = busy;
-    langSelectInStage.disabled = busy;
   }
 
-  function refreshExamplesAndCases() {
-    if (tests.length > 0) {
-      exBox.hidden = false;
-      let exText = "";
-      if (tests[0].input) exText += "【入力】\n" + tests[0].input + "\n\n";
-      exText += "【出力例】\n" + tests[0].expected;
-      exCode.textContent = exText;
-      tcPanel.hidden = false;
-      tbody.textContent = "";
-      tests.forEach((t, i) => {
-        const tr = el("tr");
-        const cIn = el("code", t.input || "(なし)");
-        const tdIn = el("td");
-        tdIn.append(cIn);
-        const cExp = el("code", String(t.expected));
-        const tdExp = el("td");
-        tdExp.append(cExp);
-        tr.append(el("td", String(i + 1)), tdIn, tdExp);
-        tbody.appendChild(tr);
-      });
-    } else {
-      exBox.hidden = true;
-      tcPanel.hidden = true;
-    }
-  }
-
-  function switchLanguage(targetLang, updateCode = true) {
-    if (!WORKER_FILES[targetLang]) return;
-    activeLang = targetLang;
-    langSelectInStage.value = activeLang;
-    const spec = resolveVariant(content, activeLang);
-    tests = spec.tests;
-    requirements = spec.requirements;
-    starterCode = spec.starter;
-    if (updateCode) {
-      editor.value = starterCode;
-      syncLines();
-    }
-    refreshExamplesAndCases();
-    runner = createRunner(activeLang);
-    statusBadge.textContent = "準備中…";
-    setBusy(true);
-    runner.whenReady().then(() => {
-      setBusy(false);
-      statusBadge.textContent = "準備完了 (" + (LANGUAGE_LABELS[activeLang] || activeLang) + ")";
-    });
-  }
-
-  langSelectInStage.addEventListener("change", () => {
-    switchLanguage(langSelectInStage.value, true);
-  });
-
-  document.addEventListener("language-mode-change", (e) => {
-    const mode = e.detail && e.detail.mode;
-    if (mode && mode !== "all" && candidateLangs.includes(mode) && mode !== activeLang) {
-      switchLanguage(mode, true);
-    }
-  });
-
-  refreshExamplesAndCases();
   setBusy(true);
   runner.whenReady().then(() => {
     setBusy(false);
-    statusBadge.textContent = "準備完了 (" + (LANGUAGE_LABELS[activeLang] || activeLang) + ")";
+    statusBadge.textContent = "準備完了";
   });
 
   runButton.addEventListener("click", async () => {
@@ -566,7 +489,7 @@ function renderProblem(content, defaultLanguage) {
 
     const g = await gradeCodeWithRules(runner, editor.value, tests, requirements, (done, total) => {
       modalStatus.textContent = "ジャッジ中 (" + done + "/" + total + ")";
-    }, activeLang);
+    });
 
     resTbody.textContent = "";
     for (const rr of g.ruleResults) {
@@ -607,6 +530,7 @@ function renderProblem(content, defaultLanguage) {
   });
 }
 
+// ---------- ステージを読み込んで表示 ----------
 async function loadStage() {
   if (!Number.isInteger(stageId) || stageId <= 0) {
     bodyEl.className = "center-card";

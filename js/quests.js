@@ -1,17 +1,7 @@
 const gridEl = document.getElementById("quest-grid");
 const statusEl = document.getElementById("grid-status");
 const keywordInput = document.getElementById("filter-keyword");
-const languageSelect = document.getElementById("filter-language");
 const difficultySelect = document.getElementById("filter-difficulty");
-
-function syncQuestLanguageFilter() {
-  const mode = typeof getLanguageMode === "function" ? getLanguageMode() : "";
-  if (languageSelect) {
-    languageSelect.value = mode === "all" ? "" : mode;
-  }
-}
-
-syncQuestLanguageFilter();
 
 // 公開済みのクエストを、20件ずつ取る
 function fetchQuestPage(from, to) {
@@ -24,11 +14,6 @@ function fetchQuestPage(from, to) {
   if (kw) {
     const safeKw = kw.replace(/[,()]/g, " ");
     query = query.or("title.ilike.%" + safeKw + "%,description.ilike.%" + safeKw + "%");
-  }
-
-  const lang = languageSelect ? languageSelect.value : "";
-  if (lang) {
-    query = query.eq("language", lang);
   }
 
   const diff = difficultySelect ? difficultySelect.value : "";
@@ -54,7 +39,7 @@ function createQuestCard(quest) {
   );
   meta.className = "grid-card-meta";
 
-  card.append(langIcon(quest.language), el("h3", quest.title), desc, meta);
+  card.append(el("h3", quest.title), desc, meta);
   return card;
 }
 
@@ -74,19 +59,6 @@ if (keywordInput) {
     searchTimer = setTimeout(() => gridController.reset(), 250);
   });
 }
-if (languageSelect) {
-  languageSelect.addEventListener("change", () => {
-    if (typeof setLanguageMode === "function") {
-      setLanguageMode(languageSelect.value || "all");
-    }
-    gridController.reset();
-  });
-}
 if (difficultySelect) {
   difficultySelect.addEventListener("change", () => gridController.reset());
 }
-
-document.addEventListener("language-mode-change", () => {
-  syncQuestLanguageFilter();
-  gridController.reset();
-});

@@ -15,7 +15,6 @@ const DIFFICULTY_LABELS = {
 
 const LANGUAGE_LABELS = {
   python: "Python",
-  javascript: "JavaScript",
 };
 
 const STAGE_KIND_LABELS = {
@@ -27,43 +26,16 @@ const STAGE_KIND_LABELS = {
 const MAX_RANK = 100;
 const POINTS_PER_RANK = 100;
 
-// ランク
+// 累計ポイントからランク(1〜100)を計算する
 function calcRank(points) {
   const safePts = Math.max(0, Number(points) || 0);
   return Math.min(MAX_RANK, Math.floor(safePts / POINTS_PER_RANK) + 1);
 }
 
-// 次のランクまでに必要なポイント
+// 次のランクまでに必要な残りポイントを計算する(Lv.100なら0)
 function calcNextRankRemaining(points) {
   const safePts = Math.max(0, Number(points) || 0);
   const rank = calcRank(safePts);
   if (rank >= MAX_RANK) return 0;
   return rank * POINTS_PER_RANK - safePts;
-}
-
-// 言語モード管理（ヘッダーのボタン・サイドバー・フィルタと連動）
-const LANG_MODE_STORAGE_KEY = "learning_lang_mode";
-
-function getLanguageMode() {
-  try {
-    const saved = localStorage.getItem(LANG_MODE_STORAGE_KEY);
-    if (saved === "python" || saved === "javascript" || saved === "all") return saved;
-  } catch (_) {}
-  return "python";
-}
-
-function setLanguageMode(mode) {
-  const next = mode === "python" || mode === "javascript" || mode === "all" ? mode : "python";
-  try {
-    localStorage.setItem(LANG_MODE_STORAGE_KEY, next);
-  } catch (_) {}
-  document.dispatchEvent(new CustomEvent("language-mode-change", { detail: { mode: next } }));
-}
-
-
-// 言語アイコン(カードの左上に出す小さな色付きタイル)
-function langIcon(language) {
-  const icon = el("span", language === "javascript" ? "JS" : language === "python" ? "Py" : "?");
-  icon.className = "lang-icon lang-" + language;
-  return icon;
 }

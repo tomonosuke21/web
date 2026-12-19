@@ -1,5 +1,5 @@
 // 言語ごとの、実行用Workerのファイル
-const WORKER_FILES = { python: "js/worker.js", javascript: "js/js-worker.js" };
+const WORKER_FILES = { python: "js/worker.js" };
 
 const TIME_LIMIT_MS = 5000; // 1回の実行の制限時間
 const MAX_LINES = 1000;     // 受け取る出力の行数の上限
@@ -146,92 +146,7 @@ print(json.dumps([{'type': a, 'name': b} for a,b in sorted(items)]))`;
   catch { throw new Error('構文解析の結果を読み取れませんでした'); }
 }
 
-// JavaScriptコードの構文・関数呼び出し・変数・演算子を自動解析する
-async function analyzeJavaScript(code) {
-  try {
-    const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-    new AsyncFunction("console", "readline", "prompt", "input", "readAll", code);
-  } catch (e) {
-    throw new Error("構文エラー: " + e.message);
-  }
-
-  const stripped = String(code)
-    .replace(/\/\*[\s\S]*?\*\//g, " ")
-    .replace(/\/\/.*$/gm, " ")
-    .replace(/`(?:\\[\s\S]|[^\\`])*`/g, ' "" ')
-    .replace(/"(?:\\.|[^\\"])*"/g, ' "" ')
-    .replace(/'(?:\\.|[^\\'])*'/g, " '' ");
-
-  const items = new Map();
-  const add = (type, name) => items.set(type + ":" + name, { type, name });
-
-  const syntaxPatterns = [
-    ["For", /\bfor\s*\(/],
-    ["ForOf", /\bfor\s*\(\s*(?:const|let|var)\s+[^;]+\s+of\b/],
-    ["ForIn", /\bfor\s*\(\s*(?:const|let|var)\s+[^;]+\s+in\b/],
-    ["While", /\bwhile\s*\(/],
-    ["DoWhile", /\bdo\s*\{[\s\S]*?\}\s*while\s*\(/],
-    ["If", /\bif\s*\(/],
-    ["Else", /\belse\b/],
-    ["Ternary", /\?[^:?\r\n]+:/],
-    ["FunctionDef", /\bfunction\b|=>/],
-    ["ArrowFunction", /\([^)]*\)\s*=>|\b[A-Za-z_$][\w$]*\s*=>/],
-    ["ClassDef", /\bclass\b/],
-    ["Try", /\btry\s*\{/],
-    ["Switch", /\bswitch\s*\(/],
-    ["Return", /\breturn\b/],
-    ["Break", /\bbreak\b/],
-    ["Continue", /\bcontinue\b/],
-    ["Destructuring", /(?:const|let|var)\s*(?:\[[^\]]+\]|\{[^}]+\})\s*=/],
-    ["Spread", /\.\.\./],
-  ];
-  for (const [name, re] of syntaxPatterns) {
-    if (re.test(stripped)) add("syntax", name);
-  }
-
-  const callRe = /(?:\b([A-Za-z_$][\w$]*)\s*\(|\.([A-Za-z_$][\w$]*)\s*\()/g;
-  const skipCalls = new Set(["if", "for", "while", "switch", "catch", "function", "return", "typeof", "await", "new"]);
-  let m;
-  while ((m = callRe.exec(stripped)) !== null) {
-    const fnName = m[1] || m[2];
-    if (fnName && !skipCalls.has(fnName)) {
-      add("call", fnName);
-    }
-  }
-
-  const varRe = /\b(?:let|const|var)\s+([A-Za-z_$][\w$]*)/g;
-  while ((m = varRe.exec(stripped)) !== null) {
-    add("variable", m[1]);
-  }
-
-  const opPatterns = [
-    ["Add", /(^|[^+])\+([^+=]|$)/],
-    ["Sub", /(^|[^-])-(?![-=])/],
-    ["Mult", /(^|[^*])\*(?![*=])/],
-    ["Div", /(^|[^/])\/(?![/=])/],
-    ["Mod", /%/],
-    ["Eq", /===|==/],
-    ["NotEq", /!==|!=/],
-    ["Lt", /<=|</],
-    ["Gt", />=|>/],
-    ["And", /&&/],
-    ["Or", /\|\|/],
-  ];
-  for (const [name, re] of opPatterns) {
-    if (re.test(stripped)) add("operator", name);
-  }
-
-  return [...items.values()].sort((a, b) => (a.type + ":" + a.name).localeCompare(b.type + ":" + b.name));
-}
-
-async function analyzeCodeByLanguage(runner, code, language = "python") {
-  if (language === "javascript") {
-    return analyzeJavaScript(code);
-  }
-  return analyzePython(runner, code);
-}
-
-async function gradeCodeWithRules(runner, code, tests, requirements, onProgress, language = "python") {
+async function gradeCodeWithRules(runner, code, tests, requirements, onProgress) {
   const base = await gradeCode(runner, code, tests, onProgress);
   const messages = [...base.messages];
   const ruleResults = [];
@@ -239,7 +154,7 @@ async function gradeCodeWithRules(runner, code, tests, requirements, onProgress,
 
   if (requirements && requirements.length) {
     try {
-      const found = await analyzeCodeByLanguage(runner, code, language);
+      const found = await analyzePython(runner, code);
       const keys = new Set(found.map(x => x.type + ':' + x.name));
       for (const req of requirements) {
         const ok = keys.has(req.type + ':' + req.name);
@@ -258,8 +173,7 @@ async function gradeCodeWithRules(runner, code, tests, requirements, onProgress,
     } catch (e) {
       rulesPassed = false;
       ruleResults.push({ label: "構文解析", passed: false });
-      const langLabel = LANGUAGE_LABELS[language] || language;
-      messages.push('構文・内容:' + langLabel + 'の構文を解析できませんでした\n' + e.message);
+      messages.push('構文・内容:Pythonの構文を解析できませんでした\n' + e.message);
     }
   }
   return {
