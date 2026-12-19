@@ -1772,3 +1772,67 @@ body[data-page="editor"] #my-quests > div:last-child,
 body[data-page="editor"] #stage-editor-list li:last-child {
   border-bottom: none;
 }
+
+/* =========================================================
+   管理画面（#admin-main）のレイアウト整形
+   ========================================================= */
+body[data-page="editor"] #admin-main {
+  max-width: 1120px;
+  width: 100%;
+  margin: 24px auto 0;
+  padding: 24px 28px;
+}
+
+body[data-page="editor"] #admin-main > h3 {
+  margin: 0 0 16px;
+  font-size: 1.15rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+body[data-page="editor"] #pending-quests {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+body[data-page="editor"] #pending-quests .card {
+  background: var(--bg-surface);
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-md);
+  padding: 18px 22px;
+  margin: 0;
+  box-shadow: var(--shadow-sm);
+}
+
+body[data-page="editor"] #pending-quests .card h3 {
+  margin: 0 0 6px;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+body[data-page="editor"] #pending-quests .card p {
+  margin: 4px 0;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+
+body[data-page="editor"] #pending-quests .card ol {
+  margin: 12px 0 16px;
+  padding-left: 20px;
+  font-size: 0.9rem;
+  line-height: 1.8;
+}
+
+body[data-page="editor"] #pending-quests .card ol a {
+  margin-left: 8px;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+/* 非表示属性の優先度を保証 */
+[hidden] {
+  display: none !important;
+}
