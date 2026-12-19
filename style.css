@@ -1596,3 +1596,179 @@ button.secondary:hover:not(:disabled) { background: var(--bg-secondary); }
 .nickname-row { display: flex; gap: 10px; }
 .nickname-row input { flex: 1; min-width: 0; }
 #nickname-message { display: block; margin-top: 8px; font-size: 0.86rem; color: var(--success); font-weight: 600; }
+
+/* =========================================================
+   問題作成画面（editor.html）解答画面(stage.html)統一レイアウト
+   ========================================================= */
+body[data-page="editor"] .container {
+  max-width: 1120px;
+  margin: 0 auto 48px;
+  padding: 0;
+}
+
+body[data-page="editor"] .page-heading {
+  max-width: 1120px;
+  margin: 0 auto 20px;
+}
+
+body[data-page="editor"] .page-subtitle {
+  margin: 6px 0 0;
+  font-size: 0.92rem;
+  color: var(--text-secondary);
+}
+
+body[data-page="editor"] .editor-workspace-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+body[data-page="editor"] .editor-stage-header-card {
+  max-width: 1120px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 20px 26px;
+  border-left: 4px solid var(--accent);
+}
+
+body[data-page="editor"] .editor-stage-header-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+body[data-page="editor"] .editor-stage-header-top h2 {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 800;
+}
+
+body[data-page="editor"] .editor-badge-pill {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-tint);
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+body[data-page="editor"] .editor-stage-meta-row {
+  gap: 14px;
+  align-items: flex-end;
+}
+
+body[data-page="editor"] .editor-stage-meta-row label {
+  margin: 0;
+}
+
+body[data-page="editor"] .editor-stage-meta-row .flex-1 {
+  flex: 1 1 320px;
+}
+
+body[data-page="editor"] .editor-stage-meta-row input,
+body[data-page="editor"] .editor-stage-meta-row select {
+  width: 100%;
+  margin-top: 6px;
+}
+
+body[data-page="editor"] .ide-workspace {
+  max-width: 1120px;
+  width: 100%;
+  margin: 0 auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 20px;
+  align-items: stretch;
+}
+
+@media (max-width: 860px) {
+  body[data-page="editor"] .ide-workspace {
+    grid-template-columns: 1fr;
+  }
+}
+
+body[data-page="editor"] .editor-statement-input {
+  width: 100%;
+  flex: 1;
+  min-height: 170px;
+  margin: 6px 0 16px;
+  resize: vertical;
+  line-height: 1.7;
+}
+
+body[data-page="editor"] .editor-subconfig-card {
+  max-width: 1120px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+body[data-page="editor"] .editor-save-bar {
+  max-width: 1120px;
+  width: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 26px;
+}
+
+body[data-page="editor"] .status-inline-msg {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+body[data-page="editor"] .editor-lower-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+body[data-page="editor"] .editor-lower-sections > .center-card {
+  max-width: 1120px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 24px 28px;
+}
+
+body[data-page="editor"] .editor-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 720px) {
+  body[data-page="editor"] .editor-form-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+body[data-page="editor"] .editor-lower-sections label {
+  margin: 0;
+}
+
+body[data-page="editor"] .editor-lower-sections input,
+body[data-page="editor"] .editor-lower-sections select {
+  width: 100%;
+  margin-top: 6px;
+}
+
+body[data-page="editor"] .section-caption {
+  margin: 4px 0 14px;
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+}
+
+body[data-page="editor"] #my-quests > div,
+body[data-page="editor"] #stage-editor-list li {
+  border-bottom: 1px solid var(--separator);
+  padding: 12px 6px;
+}
+
+body[data-page="editor"] #my-quests > div:last-child,
+body[data-page="editor"] #stage-editor-list li:last-child {
+  border-bottom: none;
+}

@@ -130,6 +130,7 @@ qCreate.addEventListener("click", async () => {
   qDescription.value = "";
   await loadMyQuests();
   selectQuest(data);
+  stageEditor.scrollIntoView({ behavior: "smooth" });
 });
 
 async function loadMyQuests() {
@@ -321,6 +322,7 @@ function buildFields(kind) {
 
     const defaultLang = getDefaultLanguage();
 
+    // stage.html と同じ左右2ペイン構成（左：問題文・入出力例プレビュー / 右：ダークIDE・テストケース一覧）
     const workspace = el("div");
     workspace.className = "ide-workspace";
 
@@ -340,7 +342,7 @@ function buildFields(kind) {
     closeConsoleBtn.addEventListener("click", () => {
       floatingConsole.hidden = true;
     });
-    consoleHeader.append(el("span", "テスト実行結果"), closeConsoleBtn);
+    consoleHeader.append(el("span", "実行結果"), closeConsoleBtn);
 
     const consoleOutput = el("pre");
     consoleOutput.className = "floating-console-body";
@@ -348,25 +350,26 @@ function buildFields(kind) {
 
     const probHeader = el("div");
     probHeader.className = "problem-header";
-    const previewTitle = el("h2", sTitle.value.trim() || "練習問題（タイトル未入力）");
+    const previewTitle = el("h2", sTitle.value.trim() || "練習問題");
     probHeader.append(previewTitle);
 
     sTitle.oninput = () => {
-      previewTitle.textContent = sTitle.value.trim() || "練習問題（タイトル未入力）";
+      previewTitle.textContent = sTitle.value.trim() || "練習問題";
     };
 
-    const stmtLabel = el("label", "問題文（学習者に表示されます）");
+    const stmtLabel = el("label", "問題文");
     stmtLabel.style.marginTop = "0";
-    fields.statement = makeTextarea(10, "例: 2つの整数が1行ずつ入力されます。合計を出力してください。");
+    fields.statement = makeTextarea(8, "例: 1から10までの数をすべて足した和は？");
     fields.statement.className = "editor-statement-input";
 
-    const inputPreviewBox = el("div");
-    inputPreviewBox.className = "example-box";
-    const inputPreviewCode = el("pre", "(テストケース1の入力がここに反映されます)");
-    inputPreviewCode.className = "example-code";
-    inputPreviewBox.append(el("h4", "入力例（テストケース1）"), inputPreviewCode);
+    const exBox = el("div");
+    exBox.className = "example-box";
+    const exCode = el("pre", "【出力例】
+(テストケース1の検証後に表示されます)");
+    exCode.className = "example-code";
+    exBox.append(el("h4", "入力例 / 出力例"), exCode);
 
-    leftPane.append(floatingConsole, probHeader, stmtLabel, fields.statement, inputPreviewBox);
+    leftPane.append(floatingConsole, probHeader, stmtLabel, fields.statement, exBox);
 
     // 右ペイン
     const rightPane = el("section");
@@ -381,7 +384,7 @@ function buildFields(kind) {
     const tbLeft = el("div");
     tbLeft.className = "ide-toolbar-left";
 
-    const runBtn = el("button", "実行テスト");
+    const runBtn = el("button", "実行");
     runBtn.type = "button";
     runBtn.className = "ide-btn ide-btn-run";
 
@@ -391,7 +394,7 @@ function buildFields(kind) {
 
     const langSelect = el("select");
     langSelect.className = "ide-lang-select";
-    langSelect.setAttribute("aria-label", "正解例・検証言語");
+    langSelect.setAttribute("aria-label", "解答言語");
     for (const [val, label] of [["python", "Python"], ["javascript", "JavaScript"]]) {
       const opt = el("option", label);
       opt.value = val;
@@ -404,9 +407,12 @@ function buildFields(kind) {
 
     const tbRight = el("div");
     tbRight.className = "ide-toolbar-right";
-    const statusBadge = el("span", "正解例コード（非公開）");
+    const statusBadge = el("span", "準備完了 (" + getLanguageLabel(defaultLang) + ")");
     statusBadge.className = "ide-status-badge";
-    tbRight.append(statusBadge);
+    const resetSolBtn = el("button", "初期化");
+    resetSolBtn.type = "button";
+    resetSolBtn.className = "ide-btn";
+    tbRight.append(statusBadge, resetSolBtn);
 
     toolbar.append(tbLeft, tbRight);
 
@@ -419,17 +425,17 @@ function buildFields(kind) {
     solutionEditor.spellcheck = false;
     fields.solution = solutionEditor;
 
-    attachLineNumbers(solutionEditor, gutter);
+    const syncSolLines = attachLineNumbers(solutionEditor, gutter);
     textareaWrap.append(gutter, solutionEditor);
     editorBox.append(toolbar, textareaWrap);
     rightPane.appendChild(editorBox);
 
-    // テストケーステーブル
+    // テストケース一覧（stage.html のテーブルと統一）
     const tcPanel = el("div");
     tcPanel.className = "testcase-panel";
     const tcHeaderRow = el("div");
     tcHeaderRow.className = "testcase-panel-header";
-    tcHeaderRow.append(el("h4", "テストケース（入力値）"));
+    tcHeaderRow.append(el("h4", "テストケース一覧"));
 
     const addCaseBtn = makeButton("+ ケース追加", () => addTestRow());
     addCaseBtn.className = "secondary";
@@ -443,10 +449,11 @@ function buildFields(kind) {
     const headTr = el("tr");
     const thNo = el("th", "No");
     thNo.style.width = "46px";
-    const thStatus = el("th", "検証状態");
-    thStatus.style.width = "96px";
     const inputHeaderTh = el("th", "入力");
-    headTr.append(thNo, inputHeaderTh, thStatus);
+    const thExp = el("th", "求める結果");
+    const thStatus = el("th", "状態");
+    thStatus.style.width = "88px";
+    headTr.append(thNo, inputHeaderTh, thExp, thStatus);
     thead.append(headTr);
 
     const tbody = el("tbody");
@@ -456,23 +463,22 @@ function buildFields(kind) {
 
     workspace.append(leftPane, rightPane);
 
-    // 下部設定カード
+    // 下部設定カード（初期コード・構文必須条件）
     const lowerConfigCard = el("div");
     lowerConfigCard.className = "center-card editor-subconfig-card";
 
-    const analysisStatus = el("p", "正解例コードを入力し、「全ケース検証」でテストケースの動作確認ができます（出力例は表示されません）。");
+    const analysisStatus = el("p", "正解例コードを書いて「全ケース検証」を押すと、各ケースの求める結果が自動確定します。");
     analysisStatus.className = "section-caption";
 
-    // 言語ごとのドラフト状態を保持（Python / JavaScript 切替時も入力を失わない）
     const langDrafts = {
       python: {
-        solution: "# 正解例のPythonコードを入力\n",
+        solution: "",
         starter: "",
         requirements: [],
         candidates: [],
       },
       javascript: {
-        solution: "// 正解例のJavaScriptコードを入力 (出力: console.log / 入力: readline())\n",
+        solution: "",
         starter: "",
         requirements: [],
         candidates: [],
@@ -480,9 +486,29 @@ function buildFields(kind) {
     };
     fields.langDrafts = langDrafts;
 
-    fields.starter = makeTextarea(4, "");
+    fields.starter = makeTextarea(3, "");
 
     const criteriaBox = el("div");
+
+    function updateExampleBoxPreview() {
+      if (fields.testRows.length === 0) {
+        exCode.textContent = "(テストケースなし)";
+        return;
+      }
+      const firstRow = fields.testRows[0];
+      const inVal = firstRow.input.value;
+      const expVal = firstRow.output !== null ? firstRow.output : "(「全ケース検証」で確定)";
+      let text = "";
+      if (inVal.trim() !== "") {
+        text += "【入力】
+" + inVal + "
+
+";
+      }
+      text += "【出力例】
+" + expVal;
+      exCode.textContent = text;
+    }
 
     function applyLanguageUi(lang, savePrev = false, prevLang = null) {
       if (savePrev && prevLang && langDrafts[prevLang]) {
@@ -494,25 +520,29 @@ function buildFields(kind) {
 
       const draft = langDrafts[lang] || langDrafts.python;
       solutionEditor.value = draft.solution;
+      syncSolLines();
       fields.starter.value = draft.starter;
       fields.requirements = [...draft.requirements];
       fields.candidates = [...draft.candidates];
 
+      statusBadge.textContent = "準備完了 (" + getLanguageLabel(lang) + ")";
       inputHeaderTh.textContent = lang === "javascript"
-        ? "入力 (readline() で読み込む値 / なければ空)"
-        : "入力 (input() で読み込む値 / なければ空)";
+        ? "入力 (readline())"
+        : "入力 (input())";
       solutionEditor.placeholder = lang === "javascript"
-        ? "// 正解例のJavaScriptコードを入力"
-        : "# 正解例のPythonコードを入力";
+        ? "// 正解例のJavaScriptコードを入力 (出力: console.log / 入力: readline())"
+        : "# 正解例のPythonコードを入力 (出力: print / 入力: input())";
       fields.starter.placeholder = lang === "javascript"
         ? "// 学習者のエディタに最初から表示しておくコード（任意）"
         : "# 学習者のエディタに最初から表示しておくコード（任意）";
 
       for (const t of fields.testRows) {
         t.output = null;
+        t.expectedCode.textContent = "(未検証)";
         t.stateBadge.textContent = "未検証";
         t.stateBadge.className = "tc-state-badge pending";
       }
+      updateExampleBoxPreview();
 
       const all = [...fields.candidates, ...fields.requirements].filter(
         (x, i, a) => a.findIndex((y) => y.type === x.type && y.name === x.name) === i
@@ -522,6 +552,18 @@ function buildFields(kind) {
 
     let currentEditorLang = defaultLang;
     applyLanguageUi(currentEditorLang, false, null);
+
+    resetSolBtn.addEventListener("click", () => {
+      solutionEditor.value = "";
+      syncSolLines();
+      for (const t of fields.testRows) {
+        t.output = null;
+        t.expectedCode.textContent = "(未検証)";
+        t.stateBadge.textContent = "未検証";
+        t.stateBadge.className = "tc-state-badge pending";
+      }
+      updateExampleBoxPreview();
+    });
 
     langSelect.addEventListener("change", () => {
       const prev = currentEditorLang;
@@ -536,38 +578,44 @@ function buildFields(kind) {
 
       const tdIn = el("td");
       const inputArea = el("textarea");
-      inputArea.rows = 2;
+      inputArea.rows = 1;
       inputArea.style.width = "100%";
-      inputArea.placeholder = "例: 3\n5";
+      inputArea.placeholder = "(なし)";
       tdIn.appendChild(inputArea);
+
+      const tdExp = el("td");
+      const expectedCode = el("code", "(未検証)");
+      tdExp.appendChild(expectedCode);
 
       const tdState = el("td");
       const stateBadge = el("span", "未検証");
       stateBadge.className = "tc-state-badge pending";
       tdState.appendChild(stateBadge);
 
-      const rowObj = { input: inputArea, stateBadge, output: null };
+      const rowObj = { input: inputArea, expectedCode, stateBadge, output: null };
 
       inputArea.addEventListener("input", () => {
         rowObj.output = null;
+        expectedCode.textContent = "(未検証)";
         stateBadge.textContent = "未検証";
         stateBadge.className = "tc-state-badge pending";
-        if (idx === 0) {
-          inputPreviewCode.textContent = inputArea.value || "(入力なし)";
-        }
+        updateExampleBoxPreview();
       });
 
-      tr.append(tdNo, tdIn, tdState);
+      tr.append(tdNo, tdIn, tdExp, tdState);
       tbody.appendChild(tr);
       fields.testRows.push(rowObj);
+      updateExampleBoxPreview();
     };
 
     solutionEditor.addEventListener("input", () => {
       for (const t of fields.testRows) {
         t.output = null;
+        t.expectedCode.textContent = "(未検証)";
         t.stateBadge.textContent = "未検証";
         t.stateBadge.className = "tc-state-badge pending";
       }
+      updateExampleBoxPreview();
     });
 
     runBtn.addEventListener("click", async () => {
@@ -580,8 +628,10 @@ function buildFields(kind) {
         await runner.whenReady();
         const firstIn = fields.testRows.length > 0 ? fields.testRows[0].input.value : "";
         const r = await runner.run(solutionEditor.value, firstIn);
-        let out = r.lines.join("\n");
-        if (r.timedOut) out += "\n時間切れです";
+        let out = r.lines.join("
+");
+        if (r.timedOut) out += "
+時間切れです";
         consoleOutput.textContent = out || "(出力なし)";
       } catch (e) {
         consoleOutput.textContent = "エラー: " + e.message;
@@ -601,16 +651,23 @@ function buildFields(kind) {
           const r = await runner.run(solutionEditor.value, t.input.value);
           if (r.hasError || r.timedOut) {
             t.output = null;
+            t.expectedCode.textContent = "(エラー)";
             t.stateBadge.textContent = "エラー";
             t.stateBadge.className = "tc-state-badge error";
-            throw new Error(r.lines.join("\n") || "実行時間切れ");
+            throw new Error(r.lines.join("
+") || "実行時間切れ");
           }
-          t.output = r.lines.join("\n").trim();
-          t.stateBadge.textContent = "検証OK";
+          const expected = r.lines.join("
+").trim();
+          t.output = expected;
+          t.expectedCode.textContent = expected || "(出力なし)";
+          t.stateBadge.textContent = "OK";
           t.stateBadge.className = "tc-state-badge ok";
         }
+        updateExampleBoxPreview();
         analysisStatus.textContent = "すべてのテストケースの検証が完了しました。";
       } catch (e) {
+        updateExampleBoxPreview();
         analysisStatus.textContent = "検証エラー: " + e.message;
       }
       verifyAllBtn.disabled = false;
@@ -707,7 +764,7 @@ function buildFields(kind) {
         el("h4", "スライド " + (fields.slideRows.length + 1)),
         labeled("スライドのタイトル", title),
         labeled("説明", text),
-        labeled("コード例（出力例は表示されません）", codeArea)
+        labeled("コード例", codeArea)
       );
       box.appendChild(row);
       fields.slideRows.push({ title: title, text: text, code: codeArea });
@@ -785,7 +842,8 @@ async function buildContent(kind) {
   if (kind === "fill") {
     const template = fields.template.value.trimEnd();
     const blanks = fields.answers.value
-      .split("\n")
+      .split("
+")
       .map((s) => s.trim())
       .filter((s) => s !== "");
     const blankCount = template.split("___").length - 1;
@@ -811,11 +869,17 @@ async function buildContent(kind) {
   for (const t of fields.testRows) {
     const r = await primaryRunner.run(solCode, t.input.value);
     if (r.hasError || r.timedOut) {
-      throw new Error("正解例の実行エラー: " + (r.lines.join("\n") || "時間切れ"));
+      t.expectedCode.textContent = "(エラー)";
+      t.stateBadge.textContent = "エラー";
+      t.stateBadge.className = "tc-state-badge error";
+      throw new Error("正解例の実行エラー: " + (r.lines.join("
+") || "時間切れ"));
     }
-    const expected = r.lines.join("\n").trim();
+    const expected = r.lines.join("
+").trim();
     t.output = expected;
-    t.stateBadge.textContent = "検証OK";
+    t.expectedCode.textContent = expected || "(出力なし)";
+    t.stateBadge.textContent = "OK";
     t.stateBadge.className = "tc-state-badge ok";
     computedTests.push({
       input: t.input.value.trimEnd(),
@@ -823,19 +887,12 @@ async function buildContent(kind) {
     });
   }
 
-  const primaryVariant = {
+  return {
+    statement,
     starter: fields.starter.value,
     solutionCode: solCode,
     tests: computedTests,
     requirements: fields.requirements || [],
-  };
-
-  return {
-    statement,
-    starter: primaryVariant.starter,
-    solutionCode: primaryVariant.solutionCode,
-    tests: primaryVariant.tests,
-    requirements: primaryVariant.requirements,
   };
 }
 
